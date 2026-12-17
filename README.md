@@ -1,12 +1,24 @@
 # Open Studio VR 🎨
 
-A WebXR painting studio for Meta Quest: canvases from sketchbook size to a 7 m mural wall, 8 brushes, real paint mixing, 5 rooms to paint in, and 12 lessons on real-world painting techniques.
+A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffolding, sculpt clay, and learn real-world techniques.
 
 **Play:** open the GitHub Pages link in the Quest browser and press **Enter VR**. It also runs on desktop (mouse) as a preview.
 
+## Features
+- **15 canvas sizes** — 20 cm mini up to a 25×10 m tower wall. Murals 7 m+ come with climbable scaffolding.
+- **10 tools** — round, flat, bristle, watercolor, ink, pencil, charcoal/pastel (with paper grain), spray can, blend, eraser
+- **Paint mixing** that behaves like real pigment, 4 palettes (artist, grays, spray, drawing), saved custom paints
+- **Sculpting** — add, carve, smooth, grab; turntable, symmetry, 8 clay types, undo, export .obj (Blender / 3D printing)
+- **Library & private gallery** — save pieces on the headset, reopen and keep working, showcase up to 24 in the Gallery Hall
+- **Export & share** — Instagram post 1:1 / 4:5, story 9:16, before/after, progress strip, full PNG, in-world studio photo
+- **5 rooms + lighting presets** (daylight, warm lamp, overcast, golden hour, night), work lamp, "room light on canvas" preview
+- **15 lessons** — grid method, mural scale, spray control, value, color mixing, watercolor, hatching, charcoal, sculpting and more
+- **Sound** — synthesized brush, spray, charcoal and clay sounds, UI clicks, camera shutter, and room ambience
+- **Settings** — volumes, move speed, snap turn, menu size, vibration, easel height/tilt, left-handed mode
+
 ## Controls (Quest)
-- **Right hand (brush):** touch the tip to the canvas to paint (push in for more pressure) · stick up/down = size · stick left/right = turn · grip = pick a color · A = redo · B = laser paint on/off · stick click = next brush
-- **Left hand (palette):** point + trigger to click the menu · stick = move · grip = grab & move the canvas · X = undo · Y = hide palette
+- **Brush hand:** touch the canvas to paint (push in = pressure) · stick ↕ size · stick ↔ turn · grip = pick color · A redo · B laser paint · stick click = next brush
+- **Menu hand:** point + trigger to click · stick = walk · grip = grab canvas/sculpture · X undo · Y hide menu · stick click = climb scaffold
 
 ## Desktop preview
-Left-drag paint / click the panel · right-drag look · WASD move · Alt+click pick color · Ctrl+Z undo · 1–8 brushes · [ ] size
+Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+click pick color · Shift = carve · Ctrl+Z undo · 1–9,0 brushes · [ ] size
