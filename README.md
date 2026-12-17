@@ -12,9 +12,10 @@ A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffoldi
 - **Reference photos** — load your own photos: a side board you can resize, move or grab, plus a see-through trace layer on the canvas (opacity, scale, move, flip, B&W, grid, mirror canvas)
 - **Real charcoal** — vine, compressed, charcoal pencil, white charcoal, sanguine; tip or side; paper tooth that fills up; finger, stump, chamois, kneaded eraser; charcoal dust; fixative
 - **Frames** — 8 frame styles + mats, shown on the canvas, in the Gallery Hall, studio photos and exports; save versions of a piece
+- **Private photo & video gallery** — load your own photos and videos and watch them on a floating screen (flat or curved, 40 cm to 24 m), in a Movie Theater or a Backyard Cinema; play/pause, seek, volume, loop, slideshow, lights down
 - **Library & private gallery** — save pieces on the headset, reopen and keep working, showcase up to 24 in the Gallery Hall
 - **Export & share** — Instagram post 1:1 / 4:5, story 9:16, before/after, progress strip, full PNG, in-world studio photo
-- **11 worlds** — studio, plaza, gallery, rooftop, forest, beach, zen garden, neon city, underwater reef, moon base, floating islands — plus lighting presets (daylight, warm lamp, overcast, golden hour, night), work lamp, "room light on canvas" preview
+- **17 worlds** — studio, plaza, gallery, rooftop, forest, beach, zen garden, neon city, underwater reef, moon base, floating islands, Santorini (Greece), Tuscany (Italy), Paris (France), Seville (Spain), movie theater, backyard cinema — plus lighting presets (daylight, warm lamp, overcast, golden hour, night), work lamp, "room light on canvas" preview
 - **16 lessons** — grid method, mural scale, spray control, value, color mixing, watercolor, hatching, charcoal, sculpting and more
 - **Sound** — synthesized brush, spray, charcoal and clay sounds, UI clicks, camera shutter, and room ambience
 - **Settings** — volumes, move speed, snap turn, menu size, vibration, easel height/tilt, left-handed mode
