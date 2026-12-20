@@ -122,6 +122,13 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 const MAXTEX=Math.min(4096,renderer.capabilities.maxTextureSize||4096);
 const lam=(c,o={})=>new THREE.MeshLambertMaterial({color:c,...o});
 const basic=(c,o={})=>new THREE.MeshBasicMaterial({color:c,...o});
+// Free GPU memory for everything under a group before removing it. Materials/textures flagged userData.keep are shared caches and survive.
+function disposeObj(o,skip){
+  for(const c of o.children)if(!skip||!skip.has(c))disposeObj(c,skip);
+  if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();
+  for(const m of(Array.isArray(o.material)?o.material:o.material?[o.material]:[])){if(m.userData.keep)continue;for(const k in m){const v=m[k];if(v&&v.isTexture&&!v.userData.keep)v.dispose();}m.dispose();}
+}
+function clearGroup(g,skip){for(const c of g.children)if(!skip||!skip.has(c))disposeObj(c,skip);g.clear();}
 
 // ================== audio (all synthesized, no files) ==================
 const AU={ctx:null};
@@ -203,7 +210,7 @@ function setAmbience(room){
 addEventListener('pointerdown',audioInit,true);addEventListener('keydown',audioInit,true);
 
 // ================== paint surface ==================
-const surf={canvas:document.createElement('canvas'),base:document.createElement('canvas'),w:.9,h:.6,pxW:1024,pxH:683,ppm:1000,undo:[],redo:[],dr:null,full:true,tex:null,pattern:null,maxUndo:15};
+const surf={canvas:document.createElement('canvas'),base:document.createElement('canvas'),w:.9,h:.6,pxW:1024,pxH:683,ppm:1000,undo:[],redo:[],dr:null,full:true,tex:null,pattern:null,maxUndo:15,mipStale:false,mipT:0};
 surf.ctx=surf.canvas.getContext('2d',{willReadFrequently:true});surf.bctx=surf.base.getContext('2d');
 surf.L0={canvas:surf.canvas,ctx:surf.ctx,visible:true,opacity:1};surf.layers=[surf.L0];surf.active=0;surf.disp=document.createElement('canvas');surf.dctx=surf.disp.getContext('2d',{willReadFrequently:true});surf.mask=document.createElement('canvas');surf.mctx=surf.mask.getContext('2d');surf.maskHas=false;surf.protect=null;surf.maskTex=null;
 function composite(x0,y0,w,h){const d=surf.dctx;d.globalCompositeOperation='source-over';d.globalAlpha=1;d.clearRect(x0,y0,w,h);for(const L of surf.layers){if(!L.visible)continue;d.globalAlpha=L.opacity;d.drawImage(L.canvas,x0,y0,w,h,x0,y0,w,h);}d.globalAlpha=1;}
@@ -220,9 +227,11 @@ function uploadSurface(){
     renderer.state.bindTexture(gl.TEXTURE_2D,props.__webglTexture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
     gl.texSubImage2D(gl.TEXTURE_2D,0,x0,surf.pxH-(y0+h),w,h,gl.RGBA,gl.UNSIGNED_BYTE,img);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    surf.mipStale=true;if(performance.now()-surf.mipT>250)refreshMips();
   }catch(e){tex.needsUpdate=true;}
 }
+// Rebuilding mipmaps for a big canvas every frame is costly; up close only the full-res level shows, so refresh the smaller levels ~4x/sec and once when painting pauses.
+function refreshMips(){const props=renderer.properties.get(surf.tex);if(!props.__webglTexture)return;const gl=renderer.getContext();renderer.state.bindTexture(gl.TEXTURE_2D,props.__webglTexture);gl.generateMipmap(gl.TEXTURE_2D);surf.mipStale=false;surf.mipT=performance.now();}
 const overlayVS=`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
 const overlayFS=`
 uniform sampler2D map; uniform float uGray; uniform float uGrid; uniform float uThirds; uniform vec3 uTint;
@@ -249,7 +258,8 @@ function overlayMat(){if(!BLANK){BLANK=new THREE.DataTexture(new Uint8Array([0,0
 const surfMat=overlayMat();
 const surfaceRoot=new THREE.Group();scene.add(surfaceRoot);
 const surfMesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),surfMat);surfaceRoot.add(surfMesh);
-const backing=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),lam('#e2dccf'));surfaceRoot.add(backing);
+const BACK_EASEL=lam('#e2dccf'),BACK_MURAL=lam('#8d8a85');
+const backing=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),BACK_EASEL);surfaceRoot.add(backing);
 const stand=new THREE.Group();surfaceRoot.add(stand);const frameGroup=new THREE.Group();surfaceRoot.add(frameGroup);
 const lampLight=new THREE.PointLight(0xffc98a,3,5,1.5);surfaceRoot.add(lampLight);
 const lampBulb=new THREE.Mesh(new THREE.SphereGeometry(0.04,12,8),basic('#fff1cc'));lampLight.add(lampBulb);
@@ -411,15 +421,15 @@ function pbTick(dt){
 // ================== stand, scaffolding, placement ==================
 function sbox(w,h,d,mat,x,y,z,parent=stand){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m;}
 function buildStand(cy){
-  stand.clear();frameGroup.clear();stand.visible=true;const sz=SIZES[S.canvasKey],wood=lam('#8a6440');
-  if(S.flat){backing.material=lam('#e2dccf');backing.scale.set(sz.w,sz.h,0.025);backing.position.set(0,0,-0.0135);lampLight.position.set(0,0,0.8);
+  clearGroup(stand);clearGroup(frameGroup);stand.visible=true;const sz=SIZES[S.canvasKey],wood=lam('#8a6440');
+  if(S.flat){backing.material=BACK_EASEL;backing.scale.set(sz.w,sz.h,0.025);backing.position.set(0,0,-0.0135);lampLight.position.set(0,0,0.8);
     if(sz.kind!=='mural'){const tw=sz.w+0.16,th=sz.h+0.16,L=cy-0.067;sbox(tw,th,0.04,wood,0,0,-0.047);for(const sx of[-1,1])for(const sy of[-1,1])sbox(0.05,0.05,L,wood,sx*(tw/2-0.05),sy*(th/2-0.05),-0.067-L/2);}return;}
   lampLight.position.set(Math.min(sz.w/2+0.35,3),Math.min(0.5,sz.h/2),0.7);
   if(sz.kind==='mural'){
-    const top=sz.h/2+0.25,H=top+cy;backing.material=lam('#8d8a85');backing.scale.set(sz.w+0.5,H,0.3);backing.position.set(0,top-H/2,-0.155);
+    const top=sz.h/2+0.25,H=top+cy;backing.material=BACK_MURAL;backing.scale.set(sz.w+0.5,H,0.3);backing.position.set(0,top-H/2,-0.155);
     if(sz.levels)buildScaffold(sz,cy);return;
   }
-  backing.material=lam('#e2dccf');backing.scale.set(sz.w,sz.h,0.025);backing.position.set(0,0,-0.0135);
+  backing.material=BACK_EASEL;backing.scale.set(sz.w,sz.h,0.025);backing.position.set(0,0,-0.0135);
   buildFrame3D(frameGroup,sz.w,sz.h,S.frame,S.mat,S.matW);const fx=frameDims(S.frame,S.mat,S.matW,sz.w,sz.h),ext=fx.fw+fx.mw+fx.gap;
   if(sz.kind==='wall'){const post=lam('#555');for(const sx of[-1,1]){const m=sbox(0.06,cy+sz.h/2+0.1,0.06,post,sx*(sz.w/2-0.2),0,-0.07);m.position.y=(sz.h/2+0.1-cy)/2;}return;}
   const legH=cy+sz.h/2+0.15,bottom=-cy,spread=Math.max(0.12,Math.min(0.3,sz.w*0.35));
@@ -432,10 +442,10 @@ function frameMat(key,lip){const id=key+(lip?'L':'');if(FRAME_MATS[id])return FR
   if(f.metal)m=new THREE.MeshPhongMaterial({color:lip?(key==='gold'?'#f0d58a':'#eef0f2'):f.col,shininess:90,specular:new THREE.Color('#fff6d8')});
   else if(f.wood)m=new THREE.MeshLambertMaterial({map:texCanvas(256,(c,s,r)=>{c.fillStyle=f.col;c.fillRect(0,0,s,s);for(let i=0;i<80;i++){c.globalAlpha=0.06+r()*0.12;c.fillStyle=r()<.5?'#000':'#fff';c.fillRect(0,r()*s,s,1+r()*(f.rough?5:2));}c.globalAlpha=1;},1)});
   else m=new THREE.MeshPhongMaterial({color:f.col,shininess:25});
-  return FRAME_MATS[id]=m;}
+  m.userData.keep=true;return FRAME_MATS[id]=m;}
 function frameDims(key,matKey,matW,w,h){const f=FRAMES[key],k=clamp(Math.max(w,h)/0.9,0.5,2);return{fw:f&&f.w?f.w*k:0,mw:matKey&&matKey!=='none'?matW*k:0,d:f&&f.d?f.d*k:0,gap:f&&f.floater?0.012*k:0};}
 function buildFrame3D(g,w,h,key,matKey,matW){
-  g.clear();const f=FRAMES[key]||FRAMES.none,{fw,mw,d,gap}=frameDims(key,matKey,matW,w,h),iw=w+2*mw,ih=h+2*mw;
+  clearGroup(g);const f=FRAMES[key]||FRAMES.none,{fw,mw,d,gap}=frameDims(key,matKey,matW,w,h),iw=w+2*mw,ih=h+2*mw;
   if(mw>0){const mm=new THREE.Mesh(new THREE.PlaneGeometry(iw,ih),lam(MATS[matKey]));mm.position.z=-0.002;g.add(mm);}
   if(!fw)return;
   const m=frameMat(key),ow=iw+2*(fw+gap),oh=ih+2*(fw+gap),z=f.floater?-d/2+0.006:d/2-0.012;
@@ -448,7 +458,7 @@ function buildFrame3D(g,w,h,key,matKey,matW){
     const sg2=new THREE.SphereGeometry(fw*0.2,10,6);for(const[x,y]of[[0,oh/2-fw/2],[0,-oh/2+fw/2],[-ow/2+fw/2,0],[ow/2-fw/2,0]]){const sp=new THREE.Mesh(sg2,L);sp.position.set(x,y,z+d/2);g.add(sp);}}
 }
 const curCy=()=>surfaceRoot.position.y-(rig.position.y-S.level*LEVEL_H);
-function rebuildFrame(){if(SIZES[S.canvasKey].kind==='mural'){frameGroup.clear();toast('Murals don\'t get frames — try a canvas size');return;}buildStand(curCy());}
+function rebuildFrame(){if(SIZES[S.canvasKey].kind==='mural'){clearGroup(frameGroup);toast('Murals don\'t get frames — try a canvas size');return;}buildStand(curCy());}
 const LEVEL_H=1.8;
 function buildScaffold(sz,cy){
   const L=sz.levels,steel=lam('#9aa3ab'),plank=lam('#b0874f'),yellow=lam('#e0b020'),bay=2.5,nb=Math.ceil((sz.w+0.5)/bay),W=nb*bay,x0=-W/2,fy=-cy,zB=0.35,zF=1.25,top=fy+L*LEVEL_H+1.1;
@@ -777,7 +787,7 @@ async function savePiece(mode='update'){
   if(mode===true)mode='new';if(mode===false)mode='update';
   const png=await canvasBlob(surf.disp,'image/png'),tc=scaledCopy(surf.disp,384),thumb=await canvasBlob(tc,'image/jpeg',0.85);
   const cur=S.currentId?library.find(x=>x.id===S.currentId):null,meta={png,thumb,sizeKey:S.canvasKey,surfaceKey:S.surfaceKey,frame:S.frame,mat:S.mat,matW:S.matW};let it;
-  if(mode==='update'&&cur){it=cur;Object.assign(it,meta);galTex.delete(it.id);}
+  if(mode==='update'&&cur){it=cur;Object.assign(it,meta);dropGalTex(it.id);}
   else{const id=Date.now()+'_'+Math.random().toString(36).slice(2,6);
     if(mode==='version'&&cur){const grp=cur.group||cur.id,ver=1+Math.max(...library.filter(x=>(x.group||x.id)===grp).map(x=>x.ver||1));it={id,name:cur.name,created:Date.now(),star:false,kind:'piece',group:grp,ver,...meta};if(!cur.group){cur.group=grp;try{await DB.put(plain(cur));}catch(e){}}}
     else it={id,name:'Piece '+(library.filter(x=>x.kind!=='photo').length+1),created:Date.now(),star:false,kind:'piece',group:id,ver:1,...meta};
@@ -795,8 +805,9 @@ async function openPiece(it){
   surf.full=true;composite(0,0,surf.pxW,surf.pxH);S.currentId=it.id;resetHistory();if(S.mode==='sculpt')setMode('paint');bringHere();toast('Opened “'+it.name+'” — keep painting!');SFX.paper();P.dirty=true;
 }
 async function toggleStar(it){it.star=!it.star;try{await DB.put(plain(it));}catch(e){}toast(it.star?'★ Showcased in the Gallery Hall':'Removed from the Gallery Hall');SFX.toggle();P.dirty=true;if(S.room==='gallery')refreshGallery();}
-async function deletePiece(it){library=library.filter(x=>x!==it);galTex.delete(it.id);if(S.currentId===it.id)S.currentId=null;S.sel=null;try{await DB.del(it.id);}catch(e){}toast('Deleted');SFX.paper();P.dirty=true;if(S.room==='gallery')refreshGallery();}
-async function getGalTex(it){if(galTex.has(it.id))return galTex.get(it.id);const b=await createImageBitmap(it.png);const c=scaledCopy(b,1024);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;const o={tex:t,aspect:c.width/c.height};galTex.set(it.id,o);return o;}
+async function deletePiece(it){library=library.filter(x=>x!==it);dropGalTex(it.id);if(S.currentId===it.id)S.currentId=null;S.sel=null;try{await DB.del(it.id);}catch(e){}toast('Deleted');SFX.paper();P.dirty=true;if(S.room==='gallery')refreshGallery();}
+async function getGalTex(it){if(galTex.has(it.id))return galTex.get(it.id);const b=await createImageBitmap(it.png);const c=scaledCopy(b,1024);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.userData.keep=true;b.close?.();const o={tex:t,aspect:c.width/c.height};galTex.set(it.id,o);return o;}
+function dropGalTex(id){const o=galTex.get(id);if(o){o.tex.dispose();galTex.delete(id);}}
 const galleryGroup=new THREE.Group();
 const SLOTS=[];for(const x of[0,-3.4,3.4])SLOTS.push([x,1.9,-4.82,0]);for(const z of[-2,2,-6,-10]){SLOTS.push([-11.9,1.9,z,Math.PI/2]);SLOTS.push([11.9,1.9,z,-Math.PI/2]);}
 for(const x of[-10,-6,-2,2,6,10])SLOTS.push([x,1.9,-12.9,0]);for(const x of[0,-3.4,3.4])SLOTS.push([x,1.9,-5.18,Math.PI]);for(const x of[-8,-4,4,8])SLOTS.push([x,1.9,4.9,Math.PI]);
@@ -804,7 +815,7 @@ let galToken=0;
 async function refreshGallery(){
   const my=++galToken;const items=library.filter(x=>x.star&&x.kind!=='photo').slice(0,SLOTS.length);const tex=[];
   for(const it of items){try{tex.push([it,await getGalTex(it)]);}catch(e){}}
-  if(my!==galToken)return;galleryGroup.clear();
+  if(my!==galToken)return;clearGroup(galleryGroup);
   if(!items.length){const c=mkCanvas(1024,400),x=c.getContext('2d');x.fillStyle='#f4f2ee';x.fillRect(0,0,1024,400);x.fillStyle='#333';x.font='700 56px system-ui';x.textAlign='center';x.fillText('Your private gallery',512,140);x.font='400 34px system-ui';x.fillText('Save pieces, then tap ★ Showcase in the Save tab',512,230);x.fillText('to hang them here (24 frames).',512,285);
     const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.0),new THREE.MeshBasicMaterial({map:t}));sign.position.set(0,1.8,-4.83);galleryGroup.add(sign);}
   tex.forEach(([it,g],i)=>{const[x,y,z,ry]=SLOTS[i];let w=2.0,h=w/g.aspect;if(h>1.6){h=1.6;w=h*g.aspect;}
@@ -1208,7 +1219,7 @@ function roomLights(sky_,ground,hi,dir,di,pos,tint=[1,1,1]){roomLight={sky:sky_,
 function applyLight(){const p=LIGHTS[S.set.light],L=p&&p.sky?p:roomLight;if(!L)return;hemi.color.set(L.sky);hemi.groundColor.set(L.ground);hemi.intensity=L.hi;sun.color.set(L.dir);sun.intensity=L.di;if(roomLight)sun.position.set(...roomLight.pos);
   if(S.scr.dim&&typeof screenRoot!=='undefined'&&screenRoot.visible){hemi.intensity*=0.3;sun.intensity*=0.3;}lampLight.visible=!!(p&&p.lamp)||S.set.lamp;applyOverlays();P.dirty=true;}
 function buildRoom(k){
-  S.room=k;roomGroup.clear();roomTick=null;S.theater=null;scene.fog=null;P.dirty=true;setAmbience(k);
+  S.room=k;clearGroup(roomGroup,new Set([galleryGroup]));roomTick=null;S.theater=null;scene.fog=null;P.dirty=true;setAmbience(k);
   if(k==='studio'){
     roomLights('#fff4e2','#8a7660',1.3,'#ffe2b8',1.6,[-6,8,2],[1,.95,.88]);roomGroup.add(sky('#bfdcf5','#e8f1f8','#d9d3c7'));
     floor(12,lam('#fff',{map:texCanvas(512,(c,s,r)=>{for(let y=0;y<s;y+=32){c.fillStyle=['#a5774c','#9a6d43','#b0824f','#94683f'][Math.floor(r()*4)];c.fillRect(0,y,s,32);c.fillStyle='rgba(0,0,0,.25)';c.fillRect(0,y,s,2);c.fillRect(r()*s,y,2,32);}},3)}));
@@ -1664,7 +1675,7 @@ function updateDesktop(dt){
 // ================== session events ==================
 const hud=document.getElementById('hud');
 renderer.xr.addEventListener('sessionstart',()=>{audioInit();camera.position.set(0,0,0);camera.rotation.set(0,0,0);rig.position.set(0,0,0);rig.rotation.set(0,0,0);S.level=0;hud.style.display='none';attachTools();arCheck();setTimeout(()=>{bringHere();if(sculpt.placed)placeClay();},800);});
-renderer.xr.addEventListener('sessionend',()=>{for(const k in ctrls)delete ctrls[k];brushTool.removeFromParent();rayLine.removeFromParent();dot.visible=false;panelMesh.visible=true;placePanelDesktop();camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);hud.style.display='';arEnd();});
+renderer.xr.addEventListener('sessionend',()=>{endStroke();sculptEnd();grab.active=false;if(uiCapture){uiCapture=false;panelRelease();}for(const k in ctrls)delete ctrls[k];brushTool.removeFromParent();rayLine.removeFromParent();dot.visible=false;panelMesh.visible=true;placePanelDesktop();camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);hud.style.display='';arEnd();});
 
 // ================== private media gallery (photos & videos on a screen) ==================
 const mediaInput=document.createElement('input');mediaInput.type='file';mediaInput.accept='image/*,video/*';mediaInput.multiple=true;mediaInput.style.display='none';document.body.appendChild(mediaInput);
@@ -2104,7 +2115,7 @@ renderer.setAnimationLoop(()=>{
   brushSound(sndT,sndL);sndT='';sndL=0;
   const toastOn=!!(P.toast&&performance.now()<P.toast.until);if(toastOn!==lastToast){lastToast=toastOn;P.dirty=true;}
   if(P.dirty){drawPanel();P.dirty=false;}
-  if(surf.full||surf.dr)uploadSurface();
+  if(surf.full||surf.dr)uploadSurface();else if(surf.mipStale)refreshMips();
   if(photoRequest){photoRequest=false;takeStudioPhoto();}
   flashMesh.visible=flashT>0;if(flashT>0){flashT-=dt;flashMesh.material.opacity=Math.max(0,flashT*3);}
   renderer.render(scene,camera);
