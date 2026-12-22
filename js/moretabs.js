@@ -68,5 +68,6 @@ function drawGlassTab(){
   button('gobj',680,334,320,56,'Export .obj',()=>{if(GL.mesh)exportGeoOBJ(GL.mesh.geometry,'glass');},{font:19,sub:'3D print / Blender',sound:'none'});
   label('Glass sculpture',24,428,19,'#ece9e2');
   button('gsc',24,438,480,52,'Sculpt freeform in glass',()=>{const i=CLAYS.findIndex(c=>c[2]==='glass');if(i>=0){S.clayColor=CLAYS[i][1];S.clayGlass=true;}if(!clay.mesh)newClay();if(clay.mesh)clay.mesh.material=glassMat(S.clayColor);setMode('sculpt');S.tab='sculpt';},{font:19,sub:'Sculpt tab with glass materials'});
+  button('greal',520,438,480,52,'Realistic refraction: '+(S.set.realGlass?'ON':'OFF'),()=>setRealGlass(!S.set.realGlass),{active:!!S.set.realGlass,font:18,sub:S.set.realGlass?'looks best, much slower in VR':'off = fast see-through glass',sound:'toggle'});
   wrap('How glass blowing works: gather molten glass on the pipe, blow to grow the bubble, pinch a neck with the jacks, smooth with the paddle, flare the lip open for a vase or bowl, and stretch for tall pieces. Glass stiffens as it cools — keep reheating in the glory hole. Point the tool at the glass and hold the trigger (Blow works anywhere). Finish to anneal it into clear colored glass.',24,516,970,25,17,'#a9a59c');
 }

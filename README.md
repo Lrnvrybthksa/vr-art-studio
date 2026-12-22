@@ -48,7 +48,9 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Much bigger undo**: only the changed area of each stroke is stored, so even the biggest murals get up to 60 steps (was 3).
 - **Stroke smoothing**, **mirror painting** (left↔right, top↕bottom, 4-way) and **recent colors**.
 - **VR & MR tab**: passthrough toggle, edge detail (foveated rendering), render resolution, autosave.
-- **Faster**: GPU memory no longer grows when switching worlds, far fewer draw calls in busy worlds, three.js r188.
+- **Faster**: GPU memory no longer grows when switching worlds, far fewer draw calls in busy worlds (e.g. Italy 135 → 23), three.js r188.
+- **Faster glass**: glass is see-through with a shine instead of real refraction, which made the whole scene render twice per eye. Turn on **Realistic refraction** in the Glass tab for the old look.
+- **Smoother painting**: changed areas upload straight from the canvas (no per-frame copies for the garbage collector), fire skips cold cells, idle fire particles and gallery visitors cost fewer draw calls.
 
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.

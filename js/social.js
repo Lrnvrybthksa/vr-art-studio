@@ -49,16 +49,18 @@ const bubbleCache=new Map();
 function bubbleTex(text){if(bubbleCache.has(text))return bubbleCache.get(text);const c=mkCanvas(512,150),x=c.getContext('2d');x.fillStyle='#fff';rr(x,6,6,500,110,40);x.fill();x.beginPath();x.moveTo(230,114);x.lineTo(256,146);x.lineTo(282,114);x.fill();x.fillStyle='#222';x.font='600 38px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText(text,256,62);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.userData.keep=true;bubbleCache.set(text,t);return t;}
 function spawnVisitors(){
   const skins=['#f1c27d','#e0ac69','#c68642','#8d5524','#ffdbac','#a0522d'],shirts=['#c0392b','#2f7fc1','#27ae60','#8e44ad','#f39c12','#16a085','#34495e'],vs=[];
+  // legs, head and hair are one mesh (colored per vertex) so each visitor costs 2 draw calls instead of 4; the body bobs on its own
+  const part=(geo,y,hex)=>{geo.translate(0,y,0);const c=new THREE.Color(hex),n=geo.attributes.position.count,a=new Float32Array(n*3);for(let k=0;k<n;k++){a[k*3]=c.r;a[k*3+1]=c.g;a[k*3+2]=c.b;}geo.setAttribute('color',new THREE.BufferAttribute(a,3));return geo;};
+  const vmat=lam('#ffffff',{vertexColors:true});
   for(let i=0;i<6;i++){const g=new THREE.Group(),body=new THREE.Mesh(new THREE.CapsuleGeometry(0.17,0.5,4,10),lam(shirts[i%7]));body.position.y=1.08;g.add(body);
-    const legs=new THREE.Mesh(new THREE.CapsuleGeometry(0.13,0.45,4,8),lam('#2c2f38'));legs.position.y=0.42;g.add(legs);
-    const head=new THREE.Mesh(new THREE.SphereGeometry(0.12,14,10),lam(skins[i%6]));head.position.y=1.56;g.add(head);
-    const hair=new THREE.Mesh(new THREE.SphereGeometry(0.127,14,10,0,TAU,0,Math.PI/2),lam(['#2b1b10','#111','#6b4423','#d9b26a'][i%4]));hair.position.y=1.58;g.add(hair);
+    const parts=[part(new THREE.CapsuleGeometry(0.13,0.45,4,8),0.42,'#2c2f38'),part(new THREE.SphereGeometry(0.12,14,10),1.56,skins[i%6]),part(new THREE.SphereGeometry(0.127,14,10,0,TAU,0,Math.PI/2),1.58,['#2b1b10','#111','#6b4423','#d9b26a'][i%4])];
+    g.add(new THREE.Mesh(mergeGeometries(parts,false),vmat));parts.forEach(q=>q.dispose());
     const bub=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false}));bub.position.y=2.0;bub.scale.set(0.95,0.28,1);bub.visible=false;bub.renderOrder=15;g.add(bub);
     g.position.set((Math.random()-.5)*16,0,-1-Math.random()*9);roomGroup.add(g);vs.push({g,body,bub,state:'idle',t:Math.random()*3,path:[],face:0,ph:Math.random()*TAU});}
-  dyn(vs.map(v=>v.g));roomTick=(dt,t)=>{for(const v of vs)visitorStep(v,dt,t);};
+  dyn(vs.map(v=>v.g));roomTick=(dt,t)=>{const n=Math.min(SLOTS.length,library.filter(x=>x.star&&x.kind!=='photo').length);for(const v of vs)visitorStep(v,dt,t,n);};
 }
-function visitorStep(v,dt,t){
-  v.t-=dt;const n=Math.min(SLOTS.length,library.filter(x=>x.star&&x.kind!=='photo').length);
+function visitorStep(v,dt,t,n){
+  v.t-=dt;
   if(v.state==='idle'&&v.t<=0){let tx,tz,face;if(n&&Math.random()<0.85){const s=SLOTS[Math.floor(Math.random()*n)],nx=Math.sin(s[3]),nz=Math.cos(s[3]);tx=s[0]+nx*1.7;tz=s[2]+nz*1.7;face=Math.atan2(-nx,-nz);}else{tx=(Math.random()-.5)*18;tz=-1-Math.random()*10;face=null;}
     const p=v.g.position;v.path=[];if((p.z+5)*(tz+5)<0){const xm=p.x+(tx-p.x)*((-5-p.z)/(tz-p.z));if(Math.abs(xm)<5.6)v.path.push([xm<0?-6.4:6.4,-5]);}v.path.push([tx,tz]);v.face=face;v.state='walk';}
   if(v.state==='walk'){const[tx,tz]=v.path[0],p=v.g.position,dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz);

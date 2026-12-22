@@ -17,7 +17,19 @@ scene.add(GL.root);GL.root.visible=false;
   GL.spinner.position.set(0,1.05,0);GL.root.add(GL.spinner);}
 function atPos(o,x,y,z){o.position.set(x,y,z);return o;}
 const glassMats=new Map();
-function glassMat(hex){if(glassMats.has(hex))return glassMats.get(hex);const m=new THREE.MeshPhysicalMaterial({color:hex,transmission:1,roughness:0.05,thickness:0.04,ior:1.5,metalness:0,attenuationColor:new THREE.Color(hex),attenuationDistance:0.7,side:THREE.DoubleSide});glassMats.set(hex,m);return m;}
+// Real refraction ("transmission") makes three.js draw the whole scene a second time every frame (per eye in VR)
+// while any glass is in view, so by default glass is see-through with a clear-coat shine and a small reflection image.
+// "Realistic refraction" in the Glass tab switches back to the real thing.
+let glassEnv=null;
+function getGlassEnv(){if(glassEnv)return glassEnv;const c=mkCanvas(256,128),x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,128);
+  g.addColorStop(0,'#fdfdff');g.addColorStop(0.45,'#b8c4d4');g.addColorStop(0.55,'#6b5a48');g.addColorStop(1,'#2a221c');x.fillStyle=g;x.fillRect(0,0,256,128);
+  x.fillStyle='rgba(255,255,255,0.9)';for(const wx of[30,110,190])x.fillRect(wx,22,34,30);   // bright "windows" give crisp highlights
+  glassEnv=new THREE.CanvasTexture(c);glassEnv.mapping=THREE.EquirectangularReflectionMapping;glassEnv.colorSpace=THREE.SRGBColorSpace;glassEnv.userData.keep=true;return glassEnv;}
+function applyGlassLook(m){const real=!!S.set.realGlass;m.transmission=real?1:0;m.transparent=!real;m.opacity=real?1:0.72;m.depthWrite=real;
+  m.clearcoat=real?0:1;m.clearcoatRoughness=0.04;m.envMap=real?null:getGlassEnv();m.envMapIntensity=0.8;m.needsUpdate=true;}
+function glassMat(hex){if(glassMats.has(hex))return glassMats.get(hex);const m=new THREE.MeshPhysicalMaterial({color:hex,transmission:1,roughness:0.05,thickness:0.04,ior:1.5,metalness:0,attenuationColor:new THREE.Color(hex),attenuationDistance:0.7,side:THREE.DoubleSide});
+  m.userData.glass=true;m.userData.keep=true;applyGlassLook(m);glassMats.set(hex,m);return m;}
+function setRealGlass(on){S.set.realGlass=on;saveSettings();const seen=new Set();scene.traverse(o=>{const m=o.material;if(m&&m.userData&&m.userData.glass&&!seen.has(m)){seen.add(m);applyGlassLook(m);}});for(const m of glassMats.values())applyGlassLook(m);}
 const hotMat=new THREE.MeshStandardMaterial({color:'#ffb060',emissive:'#ff5a10',emissiveIntensity:1.6,roughness:0.3,side:THREE.DoubleSide});
 function swirlTex(hex){const c=mkCanvas(256,64),x=c.getContext('2d');x.fillStyle='#ffffff';x.fillRect(0,0,256,64);x.fillStyle=hex;for(let i=-2;i<12;i++){x.beginPath();x.moveTo(i*28,0);x.lineTo(i*28+14,0);x.lineTo(i*28+44,64);x.lineTo(i*28+30,64);x.fill();}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}
 function glassNew(){const N=GL.N;GL.prof=new Float32Array(N);for(let i=0;i<N;i++){const t=i/(N-1);GL.prof[i]=i===0?0.012:Math.max(0.012,0.045*Math.pow(Math.sin(Math.PI*Math.min(1,0.15+t*0.85)),0.6));}
@@ -47,7 +59,7 @@ function glassTick(dt){if(!GL.mesh||!GL.root.visible)return;if(GL.spin)GL.spinne
   if(!GL.cooled){GL.heat=Math.max(0,GL.heat-dt*0.03);hotMat.emissiveIntensity=Math.pow(GL.heat,1.4)*1.8;hotMat.color.set(GL.color).lerp(new THREE.Color('#ffb060'),Math.min(1,GL.heat*1.2));if(S.tab==='glass'&&Math.random()<0.1)P.dirty=true;}
   GL.furLight.intensity=2.2+Math.sin(performance.now()*0.013)*0.4;}
 function glassReheat(){if(GL.cooled){toast('Already finished — start a New gather');return;}GL.heat=1;noiseBurst(1.2,'lowpass',500,.4);blip(90,.8,'sawtooth',.06,60);toast('Reheated in the glory hole 🔥');}
-function glassFinish(){if(!GL.mesh||GL.cooled)return;GL.cooled=true;GL.heat=0;const m=glassMat(GL.color+(GL.swirl?'s':'')).clone();m.color.set(GL.color);if(GL.swirl){m.map=swirlTex(GL.color);m.color.set('#ffffff');}GL.mesh.material=m;
+function glassFinish(){if(!GL.mesh||GL.cooled)return;GL.cooled=true;GL.heat=0;const m=glassMat(GL.color+(GL.swirl?'s':'')).clone();m.userData.keep=false;m.color.set(GL.color);if(GL.swirl){m.map=swirlTex(GL.color);m.color.set('#ffffff');}GL.mesh.material=m;
   [1046,1318,1568].forEach((f,i)=>setTimeout(()=>blip(f,.5,'sine',.08),i*120));toast('Annealed and cooled — real glass now ✨');P.dirty=true;}
 function glassDisplay(){if(!GL.mesh)return;if(!GL.cooled)glassFinish();const piece=new THREE.Mesh(GL.mesh.geometry.clone(),GL.mesh.material);const n=GL.shelfN++;piece.position.set(-2.1+(n%5)*0.24,1.02,-0.6+Math.floor(n/5)*0.0);piece.scale.setScalar(Math.min(1,0.3/Math.max(GL.len,0.1)));GL.root.add(piece);
   toast('Placed on the display shelf');GL.mesh.material=hotMat;glassNew();}

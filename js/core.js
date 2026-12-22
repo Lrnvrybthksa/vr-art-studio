@@ -61,7 +61,7 @@ const CHAR={vine:{label:'Vine',sub:'soft, light, erasable',color:'#2a2724',alpha
 const TOOTH_SCALE={smooth:0.7,medium:1.3,rough:2.4};
 const FRAMES={none:{label:'No frame'},black:{label:'Gallery Black',w:.035,d:.03,col:'#151515'},oak:{label:'Natural Oak',w:.045,d:.03,col:'#b88a55',wood:true},walnut:{label:'Walnut',w:.05,d:.035,col:'#5a3a24',wood:true},gold:{label:'Ornate Gold',w:.09,d:.05,col:'#c9a24a',metal:true,ornate:true},silver:{label:'Brushed Silver',w:.04,d:.03,col:'#c4c8cc',metal:true},white:{label:'White Modern',w:.03,d:.03,col:'#f2f2ee'},float:{label:'Floater',w:.015,d:.045,col:'#222222',floater:true},barn:{label:'Rustic Barn',w:.07,d:.03,col:'#7d6a58',wood:true,rough:true}};
 const MATS={none:null,white:'#f5f3ee',cream:'#efe6d2',black:'#1a1a1a',gray:'#8d8a85'};
-const DEFAULT_SET={sfx:0.7,amb:0.45,speed:1.8,snap:30,haptics:true,panelScale:1,upright:false,autoProgress:true,light:'room',litCanvas:false,lamp:false,exportFrame:true,photoDownload:true,autosave:true,foveation:1,resScale:1};
+const DEFAULT_SET={sfx:0.7,amb:0.45,speed:1.8,snap:30,haptics:true,panelScale:1,upright:false,autoProgress:true,light:'room',litCanvas:false,lamp:false,exportFrame:true,photoDownload:true,autosave:true,foveation:1,resScale:1,realGlass:false};
 let autosaveDirty=false; // set whenever the canvas changes; autosave.js saves it a little later
 const S={
   brush:'round',sizeM:0.02,flow:0.9,color:'#23379a',h:0,s:0,v:0,laser:false,brushHand:'right',

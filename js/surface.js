@@ -19,10 +19,14 @@ function uploadSurface(){
   composite(x0,y0,w,h);
   if(surf.full||!props.__webglTexture||props.__version!==tex.version||w*h>W*H*0.5){tex.needsUpdate=true;surf.full=false;return;}
   try{
-    const img=surf.dctx.getImageData(x0,y0,w,h),gl=renderer.getContext();
+    const gl=renderer.getContext();
     renderer.state.bindTexture(gl.TEXTURE_2D,props.__webglTexture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
-    gl.texSubImage2D(gl.TEXTURE_2D,0,x0,surf.pxH-(y0+h),w,h,gl.RGBA,gl.UNSIGNED_BYTE,img);
+    // WebGL2 uploads just the changed rectangle straight from the canvas (no getImageData copy, nothing for the GC to clean up).
+    // The canvas is flipped first, so the rows to skip are counted from the bottom.
+    if(!surf.slowUpload){try{gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,x0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,H-(y0+h));gl.texSubImage2D(gl.TEXTURE_2D,0,x0,H-(y0+h),w,h,gl.RGBA,gl.UNSIGNED_BYTE,surf.disp);}
+      catch(e){surf.slowUpload=true;}finally{gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);}}
+    if(surf.slowUpload)gl.texSubImage2D(gl.TEXTURE_2D,0,x0,H-(y0+h),w,h,gl.RGBA,gl.UNSIGNED_BYTE,surf.dctx.getImageData(x0,y0,w,h));
     surf.mipStale=true;if(performance.now()-surf.mipT>250)refreshMips();
   }catch(e){tex.needsUpdate=true;}
 }

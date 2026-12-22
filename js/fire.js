@@ -57,7 +57,7 @@ function fireStep(h){
     else if(heat[k]>0.003)heat[k]*=type[k]===1&&state[k]===2?0.95:0.9;else heat[k]=0;
     if(heat[k]>maxH)maxH=heat[k];}
   for(let k=0;k<F.n;k++)if(state[k]===3)state[k]=1;
-  for(let j=0;j<gh;j++){const row=(gh-1-j)*gw;for(let i=0;i<gw;i++){const k=j*gw+i,o=(row+i)*4,hh=heat[k]*(0.8+Math.random()*0.35);data[o]=Math.min(255,hh*255);data[o+1]=Math.min(255,hh*hh*170);data[o+2]=Math.min(255,hh*hh*hh*60);data[o+3]=255;}}
+  for(let j=0;j<gh;j++){const row=(gh-1-j)*gw;for(let i=0;i<gw;i++){const k=j*gw+i,o=(row+i)*4;if(heat[k]===0){if(data[o]|data[o+1]|data[o+2]){data[o]=data[o+1]=data[o+2]=0;}continue;}const hh=heat[k]*(0.8+Math.random()*0.35);data[o]=Math.min(255,hh*255);data[o+1]=Math.min(255,hh*hh*170);data[o+2]=Math.min(255,hh*hh*hh*60);data[o+3]=255;}}
   F.tex.needsUpdate=true;F.active=burning>0||maxH>0.01;
   fireLight.intensity=Math.min(6,burning*0.06+maxH*0.5);if(burning){fireLight.position.set((sx/burning+0.5)/gw*surf.w-surf.w/2,surf.h/2-(sy/burning+0.5)/gh*surf.h,0.25);}
   if(burning&&Math.random()<Math.min(0.9,burning/30))noiseBurst(.02+Math.random()*0.03,'bandpass',1500+Math.random()*2500,.05+Math.min(.15,burning/400));
@@ -72,16 +72,16 @@ function fireRestore(s){if(!F)return;if(s&&s.gw===F.gw&&s.fuel.length===F.n){F.f
 const spriteTex=(()=>{const c=mkCanvas(64,64),x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.4,'rgba(255,255,255,0.6)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);return t;})();
 function makePS(n,size,additive,opacity,kind){const g=new THREE.BufferGeometry(),pos=new Float32Array(n*3).fill(-999),col=new Float32Array(n*3);g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));
   const m=new THREE.PointsMaterial({size,map:spriteTex,vertexColors:true,transparent:true,opacity,depthWrite:false,blending:additive?THREE.AdditiveBlending:THREE.NormalBlending,sizeAttenuation:true,fog:false});
-  const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=5;scene.add(p);return{p,g,pos,col,vel:new Float32Array(n*3),life:new Float32Array(n),max:new Float32Array(n),n,i:0,kind,alive:0};}
+  const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=5;p.visible=false;scene.add(p);/* hidden (no draw call) until something emits */return{p,g,pos,col,vel:new Float32Array(n*3),life:new Float32Array(n),max:new Float32Array(n),n,i:0,kind,alive:0};}
 const FLAMEP=makePS(420,0.16,true,0.9,'flame'),SPARK=makePS(300,0.025,true,1,'spark'),SMOKE=makePS(160,0.32,false,0.28,'smoke');
-function emit(P,p,vx,vy,vz,life){const i=P.i;P.i=(P.i+1)%P.n;P.pos[i*3]=p.x;P.pos[i*3+1]=p.y;P.pos[i*3+2]=p.z;P.vel[i*3]=vx;P.vel[i*3+1]=vy;P.vel[i*3+2]=vz;P.life[i]=life;P.max[i]=life;P.alive=1;}
+function emit(P,p,vx,vy,vz,life){const i=P.i;P.i=(P.i+1)%P.n;P.pos[i*3]=p.x;P.pos[i*3+1]=p.y;P.pos[i*3+2]=p.z;P.vel[i*3]=vx;P.vel[i*3+1]=vy;P.vel[i*3+2]=vz;P.life[i]=life;P.max[i]=life;P.alive=1;P.p.visible=true;}
 function psTick(P,dt){if(!P.alive)return;let any=0;for(let i=0;i<P.n;i++){if(P.life[i]<=0)continue;P.life[i]-=dt;const o=i*3;if(P.life[i]<=0){P.pos[o+1]=-999;P.col[o]=P.col[o+1]=P.col[o+2]=0;continue;}any=1;
     if(P.kind==='spark')P.vel[o+1]-=5*dt;else if(P.kind==='smoke'){P.vel[o+1]+=0.15*dt;P.vel[o]+=(Math.random()-.5)*0.2*dt;}else{P.vel[o+1]+=1.2*dt;}
     P.pos[o]+=P.vel[o]*dt;P.pos[o+1]+=P.vel[o+1]*dt;P.pos[o+2]+=P.vel[o+2]*dt;const a=1-P.life[i]/P.max[i];
     if(P.kind==='flame'){const f=1-a;P.col[o]=f;P.col[o+1]=f*(0.85-a*0.6);P.col[o+2]=f*Math.max(0,0.45-a)*0.9;}
     else if(P.kind==='spark'){const f=1-a;P.col[o]=f;P.col[o+1]=f*0.6;P.col[o+2]=f*0.15;}
     else{const f=Math.sin(Math.min(1,a*1.2)*Math.PI)*0.5;P.col[o]=P.col[o+1]=P.col[o+2]=0.25+f*0.2;}}
-  P.g.attributes.position.needsUpdate=true;P.g.attributes.color.needsUpdate=true;if(!any)P.alive=0;}
+  P.g.attributes.position.needsUpdate=true;P.g.attributes.color.needsUpdate=true;if(!any){P.alive=0;P.p.visible=false;}}
 // ---- flamethrower ----
 const flameTool=new THREE.Group();{const dark=lam('#3a3c42');const wand=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.016,0.3,12),dark);wand.rotation.x=Math.PI/2;wand.position.z=-0.13;flameTool.add(wand);
   const tank=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.12,14),lam('#b8322a'));tank.position.set(0,-0.05,0.0);flameTool.add(tank);
