@@ -61,15 +61,17 @@ const CHAR={vine:{label:'Vine',sub:'soft, light, erasable',color:'#2a2724',alpha
 const TOOTH_SCALE={smooth:0.7,medium:1.3,rough:2.4};
 const FRAMES={none:{label:'No frame'},black:{label:'Gallery Black',w:.035,d:.03,col:'#151515'},oak:{label:'Natural Oak',w:.045,d:.03,col:'#b88a55',wood:true},walnut:{label:'Walnut',w:.05,d:.035,col:'#5a3a24',wood:true},gold:{label:'Ornate Gold',w:.09,d:.05,col:'#c9a24a',metal:true,ornate:true},silver:{label:'Brushed Silver',w:.04,d:.03,col:'#c4c8cc',metal:true},white:{label:'White Modern',w:.03,d:.03,col:'#f2f2ee'},float:{label:'Floater',w:.015,d:.045,col:'#222222',floater:true},barn:{label:'Rustic Barn',w:.07,d:.03,col:'#7d6a58',wood:true,rough:true}};
 const MATS={none:null,white:'#f5f3ee',cream:'#efe6d2',black:'#1a1a1a',gray:'#8d8a85'};
-const DEFAULT_SET={sfx:0.7,amb:0.45,speed:1.8,snap:30,haptics:true,panelScale:1,upright:false,autoProgress:true,light:'room',litCanvas:false,lamp:false,exportFrame:true,photoDownload:true};
+const DEFAULT_SET={sfx:0.7,amb:0.45,speed:1.8,snap:30,haptics:true,panelScale:1,upright:false,autoProgress:true,light:'room',litCanvas:false,lamp:false,exportFrame:true,photoDownload:true,autosave:true,foveation:1,resScale:1};
 const S={
   brush:'round',sizeM:0.02,flow:0.9,color:'#23379a',h:0,s:0,v:0,laser:false,brushHand:'right',
   paletteSet:'Artist',grid:0,thirds:false,gray:false,ref:'none',room:'studio',canvasKey:'medium',surfaceKey:'canvas',
   puddle:[],myPaints:store.get('mypaints',[]),lesson:0,tab:'paint',clearArm:0,delArm:0,level:0,
   mode:'paint',sculptTool:'add',sculptR:0.03,sculptStr:0.5,clayColor:'#b9673f',sym:false,spin:false,
   libPage:0,sel:null,pb:{auto:true,random:false,drips:true,rate:8},scr:{on:false,width:3,curved:false,pos:'front',loop:true,vol:0.8,muted:false,dim:true,hideCanvas:false,slideshow:false,interval:5},media:[],mediaId:null,mediaPage:0,theater:null,libFilter:'piece',photos:[],photoId:null,layer:{on:false,op:0.5,scale:1,x:0,y:0,flip:false,gray:false},refPos:'auto',refH:0.45,refCrop:true,mirror:false,char:{type:'vine',hold:'tip',tooth:'medium',fill:true,dust:true},frame:'none',mat:'none',matW:0.05,currentId:null,before:null,progress:[],strokeCount:0,
+  sketch:{layer:'paint',show:true,op:0.6},smooth:0,psym:'off',recent:store.get('recent',[]),
   set:Object.assign({},DEFAULT_SET,store.get('settings',{}))
 };
+let autosaveDirty=false; // set by any edit to the canvas; autosave.js writes it to the device
 const saveSettings=()=>store.set('settings',S.set);
 function curPhoto(){return S.photos.find(p=>p.id===S.photoId)||null;}
 
@@ -80,7 +82,6 @@ renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.xr.enabled=true;
 document.body.appendChild(renderer.domElement);
-document.body.appendChild(VRButton.createButton(renderer));
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.02,400);
 const rig=new THREE.Group();scene.add(rig);rig.add(camera);camera.position.set(0,1.6,0);

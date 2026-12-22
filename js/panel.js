@@ -44,6 +44,8 @@ function drawPaintTab(){
   pal.forEach(([n,hex],i)=>swatch('sw_'+i,24+(i%8)*122,392+Math.floor(i/8)*62,114,54,hex,()=>setColor(hex),S.color===hex));
   label('My paints',24,548,19,'#a9a59c');
   for(let i=0;i<10;i++){const hex=S.myPaints[i];if(hex)swatch('my_'+i,140+i*86,522,78,42,hex,()=>setColor(hex),S.color===hex);else{pc.strokeStyle='#3a3f4a';pc.lineWidth=2;pc.setLineDash([6,6]);rr(pc,140+i*86,522,78,42,10);pc.stroke();pc.setLineDash([]);}}
+  label('Recent',24,692,19,'#a9a59c');S.recent.forEach((hex,i)=>swatch('rc_'+i,140+i*86,664,78,40,hex,()=>setColor(hex),S.color===hex));
+  if(!S.recent.length)label('colors you paint with show up here',140,692,17,'#6f6b64');
   if(S.brush==='paintball'&&S.mode==='paint')drawPbRow();else{
   button('undo',24,586,232,62,'Undo',undo,{sub:'X button',sound:'none'});
   button('redo',270,586,232,62,'Redo',redo,{sub:'A button',sound:'none'});
@@ -256,12 +258,32 @@ function drawLearnTab(){
   button('prev',700,612,135,56,'‹ Prev',()=>{S.lesson=(S.lesson+LESSONS.length-1)%LESSONS.length;},{font:20});
   button('next',845,612,135,56,'Next ›',()=>{S.lesson=(S.lesson+1)%LESSONS.length;},{font:20});
 }
-const TABS=[['paint','Paint'],['mix','Mix'],['draw','Charcoal'],['canvas','Canvas'],['photo','Photo Ref'],['frame','Frames'],['sculpt','Sculpt'],['save','Save & Share'],['media','🎬 Media'],['rooms','Worlds'],['learn','Learn'],['settings','⚙ Settings']];
+function drawToolsTab(){
+  const sk=S.sketch,used=LAYERS.sketch.used;
+  label('Layers — sketch on a see-through layer above your painting, then hide, clear or merge it',24,104,19,'#ece9e2');
+  button('ly_paint',24,114,232,62,'Paint on: Painting',()=>setLayer('paint'),{active:sk.layer==='paint',font:19,sub:'the real artwork'});
+  button('ly_sketch',270,114,232,62,'Paint on: Sketch',()=>setLayer('sketch'),{active:sk.layer==='sketch',font:19,sub:'loose lines on top'});
+  button('ly_show',516,114,232,62,'Sketch: '+(sk.show?'Shown':'Hidden'),()=>{sk.show=!sk.show;if(!sk.show&&sk.layer==='sketch')setLayer('paint');applyOverlays();},{active:sk.show&&used,font:19,sound:'toggle',sub:used?'toggle to compare':'not used yet'});
+  button('ly_clear',762,114,238,62,'Clear sketch',clearSketch,{font:19,sub:'undo-able'});
+  slider('ly_op',250,196,750,'Sketch opacity',Math.round(sk.op*100)+'%',sk.op,u=>{sk.op=Math.max(0.05,u);applyOverlays();});
+  button('ly_merge',24,250,476,56,'Merge sketch into the painting',mergeSketch,{font:19,sub:'bakes it in, then hides the sketch'});
+  label('Exports and saved pieces use the painting only.',516,284,16,'#a9a59c');
+  label('Stroke smoothing — steadies shaky lines (the brush trails your hand a little)',24,348,19,'#ece9e2');
+  ['Off','Light','Medium','Strong'].forEach((n,i)=>button('sm_'+i,24+i*246,358,232,50,n,()=>{S.smooth=i;},{active:S.smooth===i,font:20}));
+  label('Mirror painting — every stroke is copied across the canvas',24,446,19,'#ece9e2');
+  [['off','Off'],['x','Left ↔ Right'],['y','Top ↕ Bottom'],['xy','4-way']].forEach(([k,n],i)=>button('ps_'+k,24+i*246,456,232,50,n,()=>{S.psym=k;},{active:S.psym===k,font:20}));
+  label(`Undo history: ${surf.undo.length} step${surf.undo.length===1?'':'s'} saved (only the changed area of each stroke is kept)`,24,546,17,'#a9a59c');
+  const n=timelapseCount();label('Timelapse video — the app records your progress as you paint',24,586,19,'#ece9e2');
+  button('tl_45',24,596,320,62,'🎞 Timelapse 4:5',()=>exportTimelapse(1080,1350),{font:20,sub:n+(n===1?' frame':' frames')+' recorded',sound:'none'});
+  button('tl_916',356,596,320,62,'🎞 Timelapse 9:16',()=>exportTimelapse(1080,1920),{font:20,sub:'Reels / TikTok / Stories',sound:'none'});
+  wrap('Takes about 10 seconds to make. Saves as MP4 where the browser supports it, otherwise WebM.',690,616,310,22,15,'#a9a59c');
+}
+const TABS=[['paint','Paint'],['mix','Mix'],['draw','Charcoal'],['tools','✏️ Tools'],['canvas','Canvas'],['photo','Photo Ref'],['frame','Frames'],['sculpt','Sculpt'],['save','Save & Share'],['media','🎬 Media'],['rooms','Worlds'],['learn','Learn'],['vr','🥽 VR & MR'],['settings','⚙ Settings']];
 function drawPanel(){
   P.regions.length=0;P.oy=0;pc.fillStyle='#1b1d23';pc.fillRect(0,0,1024,832);
-  TABS.forEach(([id,l],i)=>{const r=i<6?0:1,j=r?i-6:i,w=168;button('tab_'+id,8+j*w,6+r*46,w-7,40,l,()=>{S.tab=id;},{active:S.tab===id,font:19});});
+  TABS.forEach(([id,l],i)=>{const r=i<7?0:1,j=r?i-7:i,w=144;button('tab_'+id,8+j*w,6+r*46,w-6,40,l,()=>{S.tab=id;},{active:S.tab===id,font:17});});
   pc.save();pc.translate(0,36);P.oy=36;
-  ({paint:drawPaintTab,mix:drawMixTab,draw:drawDrawTab,canvas:drawCanvasTab,photo:drawPhotoTab,frame:drawFrameTab,sculpt:drawSculptTab,save:drawSaveTab,rooms:drawRoomsTab,learn:drawLearnTab,settings:drawSettingsTab,media:drawMediaTab})[S.tab]();
+  ({tools:drawToolsTab,vr:drawVRTab,paint:drawPaintTab,mix:drawMixTab,draw:drawDrawTab,canvas:drawCanvasTab,photo:drawPhotoTab,frame:drawFrameTab,sculpt:drawSculptTab,save:drawSaveTab,rooms:drawRoomsTab,learn:drawLearnTab,settings:drawSettingsTab,media:drawMediaTab})[S.tab]();
   pc.restore();P.oy=0;
   if(P.toast&&performance.now()<P.toast.until){pc.fillStyle='rgba(242,181,68,0.97)';rr(pc,70,770,884,54,14);pc.fill();label(P.toast.text,512,805,21,'#1b1d23','center');}
   panelTex.needsUpdate=true;

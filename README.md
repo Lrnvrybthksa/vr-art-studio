@@ -2,9 +2,17 @@
 
 A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffolding, sculpt clay, and learn real-world techniques.
 
-**Play:** open the GitHub Pages link in the Quest browser and press **Enter VR**. It also runs on desktop (mouse) as a preview.
+**Play:** open the GitHub Pages link in the Quest browser and press **Enter VR**, or **Enter Mixed Reality** to paint in your real room (Quest 3/3S). It also runs on desktop (mouse) as a preview.
 
 ## Features
+- **Mixed reality** — passthrough shows your real room; put the canvas on a real wall (uses walls from your Quest room setup, or touch the wall and pull the trigger)
+- **Hand tracking** — put the controllers down: paint with your index finger, pinch to click and spray
+- **Autosave** — your canvas is saved to the device every ~30 s and when you take the headset off, and comes back next time
+- **Layers** — a see-through sketch layer above the painting: show/hide, opacity, clear, merge
+- **Stroke smoothing** and **mirror painting** (left↔right, top↕bottom, 4-way), **recent colors**
+- **Bigger undo history** — only the changed area of each stroke is stored, so even huge murals get dozens of steps
+- **Timelapse video** — records your progress and exports an MP4/WebM for Reels, TikTok or Stories
+- **Headset settings** — edge detail (foveated rendering) and render resolution
 - **15 canvas sizes** — 20 cm mini up to a 25×10 m tower wall. Murals 7 m+ come with climbable scaffolding.
 - **10 tools** — round, flat, bristle, watercolor, ink, pencil, charcoal/pastel (with paper grain), spray can, blend, eraser
 - **Paintball gun** — shoot paintballs in any color (or random colors), full auto or single shot, with real splats, splatter and drips — made for murals
@@ -23,6 +31,7 @@ A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffoldi
 
 ## Controls (Quest)
 - **Brush hand:** touch the canvas to paint (push in = pressure) · stick ↕ size · stick ↔ turn · grip = pick color · A redo · B laser paint · stick click = next brush
+- **Hands:** index fingertip paints · pinch = trigger · menu-hand pinch in empty space brings the menu back
 - **Menu hand:** point + trigger to click · stick = walk · grip = grab canvas/sculpture · X undo · Y hide menu · stick click = climb scaffold
 
 ## Desktop preview
@@ -47,8 +56,11 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/worlds.js` | the worlds, lighting, and static mesh merging |
 | `js/xr.js` | VR controllers |
 | `js/desktop.js` | mouse/keyboard preview, entering and leaving VR |
+| `js/xrsession.js` | Enter VR / Mixed Reality buttons, passthrough, canvas on a real wall, VR & MR tab |
 | `js/media.js` | private photo & video screen |
 | `js/photos.js` | loading reference photos |
+| `js/timelapse.js` | recording progress frames and making the timelapse video |
+| `js/autosave.js` | saving the canvas to the device and restoring it on launch |
 | `js/main.js` | startup and the per-frame loop |
 
 **After changing any file in `js/`, bump `VERSION` in `index.html`** so the Quest browser doesn't keep an old cached copy.

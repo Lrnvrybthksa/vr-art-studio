@@ -42,10 +42,10 @@ function updateDesktop(dt){
   const h=(ph&&!mPaint)?null:ray.intersectObject(surfMesh,false)[0];
   if(h){const L=surfMesh.worldToLocal(h.point.clone()),rM=S.brush==='spray'?S.sizeM*0.5*(0.3+h.distance*1.2):S.sizeM*0.5;showRing(L.x,L.y,rM);
     if(mPaint)paintAt({u:h.uv.x,v:h.uv.y,pressure:1,angle:0,sprayR:rM},dt);}
-  else{ring.visible=false;if(mPaint)stroke.has=false;}
+  else{ring.visible=false;if(mPaint)liftStroke();}
 }
 
 // ================== session events ==================
 const hud=document.getElementById('hud');
 renderer.xr.addEventListener('sessionstart',()=>{audioInit();camera.position.set(0,0,0);camera.rotation.set(0,0,0);rig.position.set(0,0,0);rig.rotation.set(0,0,0);S.level=0;hud.style.display='none';attachTools();setTimeout(()=>{bringHere();if(sculpt.placed)placeClay();},800);});
-renderer.xr.addEventListener('sessionend',()=>{endStroke();sculptEnd();grab.active=false;if(uiCapture){uiCapture=false;panelRelease();}for(const k in ctrls)delete ctrls[k];brushTool.removeFromParent();rayLine.removeFromParent();dot.visible=false;panelMesh.visible=true;placePanelDesktop();camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);hud.style.display='';});
+renderer.xr.addEventListener('sessionend',()=>{endStroke();autosaveNow();sculptEnd();grab.active=false;if(uiCapture){uiCapture=false;panelRelease();}for(const k in ctrls)delete ctrls[k];brushTool.removeFromParent();rayLine.removeFromParent();dot.visible=false;panelMesh.visible=true;placePanelDesktop();camera.position.set(0,1.6,0);camera.rotation.set(0,0,0);hud.style.display='';});

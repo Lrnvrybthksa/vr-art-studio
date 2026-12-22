@@ -19,7 +19,7 @@
 <body>
 <div id="hud">
   <h1>🎨 Open Studio VR</h1>
-  <b>Quest:</b> press <b>Enter VR</b>. Touch the brush tip to the canvas to paint (push in = more pressure).<br>
+  <b>Quest:</b> press <b>Enter VR</b> — or <b>Enter Mixed Reality</b> to paint in your real room. Touch the brush tip to the canvas to paint (push in = more pressure).<br>
   Menu on your other hand · point + trigger to click.<br>
   <b>Desktop preview:</b> left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+click pick color · Shift = carve · Ctrl+Z undo · 1–9,0 brushes · P paintball · [ ] size<br>
   <button id="loadPhoto">📷 Load reference photo</button><span id="photoCount"></span><br>
@@ -29,11 +29,11 @@
 // three.js is loaded as a module, then the app's own files (js/*.js) run in order as classic scripts.
 // They share one global scope, so a function in one file can use variables from another.
 import * as THREE from 'three';
-import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-Object.assign(window,{THREE,VRButton,mergeVertices,mergeGeometries});
-const VERSION='5'; // bump this after changing any js file so headsets don't use an old cached copy
-const FILES=['core', 'audio', 'surface', 'stand', 'reference', 'tools', 'sculpt', 'library', 'export', 'panel', 'lessons', 'worlds', 'xr', 'desktop', 'media', 'photos', 'main'];
+Object.assign(window,{THREE,XRHandModelFactory,mergeVertices,mergeGeometries});
+const VERSION='6'; // bump this after changing any js file so headsets don't use an old cached copy
+const FILES=['core', 'audio', 'surface', 'stand', 'reference', 'tools', 'sculpt', 'library', 'export', 'panel', 'lessons', 'worlds', 'xr', 'desktop', 'xrsession', 'media', 'photos', 'timelapse', 'autosave', 'main'];
 for(const f of FILES){const s=document.createElement('script');s.src='js/'+f+'.js?v='+VERSION;s.async=false;
   s.onerror=()=>{document.getElementById('hud').insertAdjacentHTML('beforeend','<br><b style="color:#f66">Could not load js/'+f+'.js — try reloading.</b>');};document.head.appendChild(s);}
 </script>

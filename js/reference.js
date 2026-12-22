@@ -62,6 +62,7 @@ function placeRef(){
 function applyOverlays(){
   const p=LIGHTS[S.set.light],tint=S.set.litCanvas?(p.tint||roomLight?.tint||[1,1,1]):[1,1,1],ph=curPhoto();
   for(const m of[surfMat,refMat]){m.uniforms.uGrid.value=S.grid;m.uniforms.uThirds.value=S.thirds?1:0;m.uniforms.uTint.value.set(...tint);}
+  surfMat.uniforms.uSketchOp.value=(S.sketch.show&&LAYERS.sketch.used)?S.sketch.op:0;
   surfMat.uniforms.uGray.value=S.gray?1:0;refMat.uniforms.uGray.value=(S.gray||(S.ref==='photo'&&S.layer.gray))?1:0;
   const L=surfMat.uniforms;surfMesh.scale.x=S.mirror?-1:1;
   if(S.layer.on&&ph&&ph.tex){const pa=ph.img.width/ph.img.height,ca=surf.w/surf.h;let sx=1,sy=1;if(pa>ca)sy=ca/pa;else sx=pa/ca;

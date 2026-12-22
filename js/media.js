@@ -64,7 +64,7 @@ function gotoRoom(k){if(S.room===k)return;buildRoom(k);rig.position.set(0,0,0);r
 function afterRoom(k){
   if(S.theater){S.scr.pos='theater';S.scr.width=S.theater.w;S.scr.curved=!!S.theater.curved;screenRoot.visible=true;ensureScreenTex();rebuildScreen();placeScreen();V.placed=true;S.scr.hideCanvas=true;}
   else if(S.scr.pos==='theater'){S.scr.pos='front';S.scr.hideCanvas=false;S.scr.width=Math.min(S.scr.width,3);S.scr.curved=false;S.scr.on=false;screenRoot.visible=false;if(V.el)V.el.pause();rebuildScreen();V.placed=false;}
-  applyHide();applyLight();
+  applyHide();applyLight();mrAfterRoom();
 }
 function mediaTick(dt){
   if(V.el&&!V.el.paused&&S.tab==='media'&&(performance.now()|0)%500<20)P.dirty=true;

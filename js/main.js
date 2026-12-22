@@ -12,7 +12,7 @@ renderer.setAnimationLoop(()=>{
   brushSound(sndT,sndL);sndT='';sndL=0;
   const toastOn=!!(P.toast&&performance.now()<P.toast.until);if(toastOn!==lastToast){lastToast=toastOn;P.dirty=true;}
   if(P.dirty){drawPanel();P.dirty=false;}
-  if(surf.full||surf.dr)uploadSurface();else if(surf.mipStale)refreshMips();
+  uploadLayers();autosaveTick();
   if(photoRequest){photoRequest=false;takeStudioPhoto();}
   flashMesh.visible=flashT>0;if(flashT>0){flashT-=dt;flashMesh.material.opacity=Math.max(0,flashT*3);}
   renderer.render(scene,camera);
