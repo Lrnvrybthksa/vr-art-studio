@@ -27,3 +27,28 @@ A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffoldi
 
 ## Desktop preview
 Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+click pick color · Shift = carve · Ctrl+Z undo · 1–9,0 brushes · [ ] size
+
+## Code layout
+`index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
+
+| File | What's in it |
+|---|---|
+| `js/core.js` | helpers, data tables (palettes, sizes, worlds list), app state `S`, renderer, scene, camera |
+| `js/audio.js` | all sounds, synthesized with Web Audio |
+| `js/surface.js` | the paint canvas, every brush, the paintball gun |
+| `js/stand.js` | easel, wall posts, scaffolding, 3D frames, placing the canvas |
+| `js/reference.js` | reference board and canvas overlays (grid, thirds, value check, trace layer) |
+| `js/tools.js` | the 3D tools in your hand |
+| `js/sculpt.js` | clay sculpting and .obj export |
+| `js/library.js` | saving pieces on the device and the Gallery Hall |
+| `js/export.js` | social exports and the studio photo |
+| `js/panel.js` | the hand menu: drawing each tab and handling clicks |
+| `js/lessons.js` | Learn tab lessons |
+| `js/worlds.js` | the worlds, lighting, and static mesh merging |
+| `js/xr.js` | VR controllers |
+| `js/desktop.js` | mouse/keyboard preview, entering and leaving VR |
+| `js/media.js` | private photo & video screen |
+| `js/photos.js` | loading reference photos |
+| `js/main.js` | startup and the per-frame loop |
+
+**After changing any file in `js/`, bump `VERSION` in `index.html`** so the Quest browser doesn't keep an old cached copy.
