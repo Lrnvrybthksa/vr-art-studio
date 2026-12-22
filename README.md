@@ -40,3 +40,37 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Gallery visitors** who walk around and react to your starred pieces.
 - **Paint with a friend (beta)**: 4-digit room codes, peer-to-peer.
 - **Passthrough (AR)**: START AR button — paint on your real walls.
+
+## Code layout
+`index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
+
+| File | What's in it |
+|---|---|
+| `js/core.js` | helpers, data tables (palettes, sizes, worlds list), app state `S`, renderer, scene, camera |
+| `js/audio.js` | all sounds, synthesized with Web Audio |
+| `js/surface.js` | the paint canvas, every brush, the paintball gun |
+| `js/stand.js` | easel, wall posts, scaffolding, 3D frames, placing the canvas |
+| `js/reference.js` | reference board and canvas overlays (grid, thirds, value check, trace layer) |
+| `js/tools.js` | the 3D tools in your hand |
+| `js/fire.js` | fire art: flamethrower, gunpowder, fuel lines, particles |
+| `js/sculpt.js` | clay sculpting and .obj export |
+| `js/library.js` | saving pieces on the device and the Gallery Hall |
+| `js/export.js` | social exports and the studio photo |
+| `js/panel.js` | the hand menu: drawing each tab and handling clicks |
+| `js/lessons.js` | Learn tab lessons |
+| `js/worlds.js` | the worlds, lighting, and static mesh merging |
+| `js/xr.js` | VR controllers |
+| `js/desktop.js` | mouse/keyboard preview, entering and leaving VR |
+| `js/media.js` | private photo & video screen |
+| `js/layers.js` | paint layers, painter's tape and stencils |
+| `js/air.js` | 3D air painting |
+| `js/timelapse.js` | recording progress and making the timelapse video |
+| `js/social.js` | daily challenges and gallery visitors |
+| `js/passthrough.js` | passthrough / mixed reality |
+| `js/multiplayer.js` | paint with a friend (peer-to-peer) |
+| `js/glass.js` | glass blowing |
+| `js/moretabs.js` | the Layers, Social and Glass menu tabs |
+| `js/photos.js` | loading reference photos |
+| `js/main.js` | startup and the per-frame loop |
+
+**After changing any file in `js/`, bump `VERSION` in `index.html`** so the Quest browser doesn't keep an old cached copy.
