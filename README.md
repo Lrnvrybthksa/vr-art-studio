@@ -28,3 +28,15 @@ A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffoldi
 
 ## Desktop preview
 Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+click pick color · Shift = carve · Ctrl+Z undo · 1–9,0 brushes · [ ] size
+
+## v6 — Glass, layers, social & more
+- **Glass blowing**: bench, blowpipe and glory hole. Blow, Jacks, Paddle, Flare lip, Stretch; heat that cools (reheat!), 8 glass colors + swirl, Cool & finish into real-looking glass, display shelf, .obj export.
+- **Glass sculpture**: 6 glass materials in the Sculpt tab.
+- **Layers**: 3 layers with show/hide, opacity, merge down.
+- **Painter's tape & stencils**: drag tape strips, 6 stencils (cut-out or shape), peel for crisp edges.
+- **3D air painting**: ribbon or glowing strokes floating in space.
+- **Timelapse export**: records as you paint; Story 9:16 or Square video (also saved to Media).
+- **Daily challenges**: a new prompt each day, 5/10/20 min timer, streaks, auto-save.
+- **Gallery visitors** who walk around and react to your starred pieces.
+- **Paint with a friend (beta)**: 4-digit room codes, peer-to-peer.
+- **Passthrough (AR)**: START AR button — paint on your real walls.
