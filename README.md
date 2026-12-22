@@ -41,6 +41,15 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Paint with a friend (beta)**: 4-digit room codes, peer-to-peer.
 - **Passthrough (AR)**: START AR button — paint on your real walls.
 
+## v7 — Hands, walls & smoother painting
+- **Hand tracking**: put the controllers down — paint with your index finger, pinch to click and spray; pinch your menu hand in empty space to bring the menu back.
+- **Canvas on a real wall** (START AR): uses the walls from your Quest room setup, or touch the wall with the tip and pull the trigger.
+- **Autosave**: every layer is saved to the device about every 30 s and when you take the headset off, and comes back next time.
+- **Much bigger undo**: only the changed area of each stroke is stored, so even the biggest murals get up to 60 steps (was 3).
+- **Stroke smoothing**, **mirror painting** (left↔right, top↕bottom, 4-way) and **recent colors**.
+- **VR & MR tab**: passthrough toggle, edge detail (foveated rendering), render resolution, autosave.
+- **Faster**: GPU memory no longer grows when switching worlds, far fewer draw calls in busy worlds, three.js r188.
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 
@@ -66,11 +75,12 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/air.js` | 3D air painting |
 | `js/timelapse.js` | recording progress and making the timelapse video |
 | `js/social.js` | daily challenges and gallery visitors |
-| `js/passthrough.js` | passthrough / mixed reality |
+| `js/xrsession.js` | ENTER VR / START AR buttons, passthrough, canvas on a real wall, VR & MR tab |
 | `js/multiplayer.js` | paint with a friend (peer-to-peer) |
 | `js/glass.js` | glass blowing |
 | `js/moretabs.js` | the Layers, Social and Glass menu tabs |
 | `js/photos.js` | loading reference photos |
+| `js/autosave.js` | saving the canvas to the device and restoring it on launch |
 | `js/main.js` | startup and the per-frame loop |
 
 **After changing any file in `js/`, bump `VERSION` in `index.html`** so the Quest browser doesn't keep an old cached copy.

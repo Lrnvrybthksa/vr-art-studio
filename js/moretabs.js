@@ -3,7 +3,6 @@
 
 // ================== tabs: Layers, Social, Glass ==================
 function drawLayersTab(){
-  label('Layers',24,102,20,'#ece9e2');
   for(let i=2;i>=0;i--){const y=92+(2-i)*48,L=surf.layers[i];
     button('ly_'+i,24,y,260,42,'Layer '+(i+1)+(i===0?' (base)':''),()=>setLayer(i),{active:surf.active===i,font:18,left:true});
     button('lv_'+i,292,y,110,42,L&&!L.visible?'🚫 hidden':'👁 shown',()=>{if(!surf.layers[i])setLayer(i);const Q=surf.layers[i];Q.visible=!Q.visible;surf.full=true;},{active:!L||L.visible,font:16,sound:'toggle'});}
@@ -22,7 +21,11 @@ function drawLayersTab(){
   button('arib',262,462,150,52,'Ribbon',()=>{AIR.glow=false;},{active:!AIR.glow,font:18});button('aglow',420,462,150,52,'Glow',()=>{AIR.glow=true;},{active:AIR.glow,font:18});
   button('aund',578,462,200,52,'Undo air stroke',airUndo,{font:17,sound:'none'});button('aclr',786,462,214,52,'Clear air art',airClear,{font:17,danger:true});
   slider('aw',250,526,750,'Stroke width',fmtSize(AIR.w),(AIR.w-0.002)/0.06,u=>{AIR.w=0.002+u*0.06;});
-  wrap('Layers keep your work safe: paint details on Layer 2 or 3 without wrecking the base. Tape and stencils block paint until you peel them — spray right over the edge. The air brush uses your current paint color; turn your wrist to twist the ribbon.',24,600,970,24,17,'#a9a59c');
+  label('Smoothing',24,628,19,'#ece9e2');
+  ['Off','Light','Medium','Strong'].forEach((n,i)=>button('sm_'+i,250+i*190,602,182,44,n,()=>{S.smooth=i;},{active:S.smooth===i,font:18}));
+  label('Mirror paint',24,684,19,'#ece9e2');
+  [['off','Off'],['x','Left ↔ Right'],['y','Top ↕ Bottom'],['xy','4-way']].forEach(([k,n],i)=>button('ps_'+k,250+i*190,658,182,44,n,()=>{S.psym=k;},{active:S.psym===k,font:18}));
+  label('Smoothing steadies shaky lines · Mirror copies every stroke across the canvas · Air brush uses your paint color',24,738,15,'#a9a59c');
 }
 function drawSocialTab(){
   label(`Timelapse — recorded automatically as you work (${TL.frames.length} frames)`,24,102,19,'#ece9e2');

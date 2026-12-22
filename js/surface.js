@@ -2,13 +2,17 @@
 // surface.js — The paint canvas (layers composited into one texture), every brush, and the paintball gun.
 
 // ================== paint surface ==================
-const surf={canvas:document.createElement('canvas'),base:document.createElement('canvas'),w:.9,h:.6,pxW:1024,pxH:683,ppm:1000,undo:[],redo:[],dr:null,full:true,tex:null,pattern:null,maxUndo:15,mipStale:false,mipT:0};
+const surf={canvas:document.createElement('canvas'),base:document.createElement('canvas'),w:.9,h:.6,pxW:1024,pxH:683,ppm:1000,undo:[],redo:[],dr:null,full:true,tex:null,pattern:null,undoBytes:0,pend:null,pre:null,mipStale:false,mipT:0};
 surf.ctx=surf.canvas.getContext('2d',{willReadFrequently:true});surf.bctx=surf.base.getContext('2d');
 surf.L0={canvas:surf.canvas,ctx:surf.ctx,visible:true,opacity:1};surf.layers=[surf.L0];surf.active=0;surf.disp=document.createElement('canvas');surf.dctx=surf.disp.getContext('2d',{willReadFrequently:true});surf.mask=document.createElement('canvas');surf.mctx=surf.mask.getContext('2d');surf.maskHas=false;surf.protect=null;surf.maskTex=null;
 function composite(x0,y0,w,h){const d=surf.dctx;d.globalCompositeOperation='source-over';d.globalAlpha=1;d.clearRect(x0,y0,w,h);for(const L of surf.layers){if(!L.visible)continue;d.globalAlpha=L.opacity;d.drawImage(L.canvas,x0,y0,w,h,x0,y0,w,h);}d.globalAlpha=1;}
-function markDirty(x,y,r){const d=surf.dr||(surf.dr={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});d.x0=Math.min(d.x0,x-r);d.y0=Math.min(d.y0,y-r);d.x1=Math.max(d.x1,x+r);d.y1=Math.max(d.y1,y+r);}
+function dirtyRect(x0,y0,x1,y1){const d=surf.dr||(surf.dr={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});d.x0=Math.min(d.x0,x0);d.y0=Math.min(d.y0,y0);d.x1=Math.max(d.x1,x1);d.y1=Math.max(d.y1,y1);growPend(x0,y0,x1,y1);autosaveDirty=true;}
+function markDirty(x,y,r){dirtyRect(x-r,y-r,x+r,y+r);}
+// The open undo step remembers the rectangle that changed since snapshot().
+function growPend(x0,y0,x1,y1){const p=surf.pend;if(!p)return;const b=p.sb||(p.sb={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});b.x0=Math.min(b.x0,x0);b.y0=Math.min(b.y0,y0);b.x1=Math.max(b.x1,x1);b.y1=Math.max(b.y1,y1);}
 function uploadSurface(){
   const tex=surf.tex,props=renderer.properties.get(tex),W=surf.pxW,H=surf.pxH;let x0=0,y0=0,w=W,h=H;
+  if(surf.full){growPend(0,0,W,H);autosaveDirty=true;}
   if(!surf.full){const d=surf.dr;if(!d)return;x0=clamp(Math.floor(d.x0),0,W);y0=clamp(Math.floor(d.y0),0,H);w=clamp(Math.ceil(d.x1),0,W)-x0;h=clamp(Math.ceil(d.y1),0,H)-y0;if(w<=0||h<=0){surf.dr=null;return;}}
   surf.dr=null;
   if(surf.protect){surf.ctx.globalCompositeOperation='source-over';surf.ctx.globalAlpha=1;surf.ctx.drawImage(surf.protect,x0,y0,w,h,x0,y0,w,h);}
@@ -85,8 +89,7 @@ function createSurface(){
   let longPx=Math.round(Math.min(MAXTEX,Math.max(1024,maxDim*1300)));
   let pxW=sz.w>=sz.h?longPx:Math.round(longPx*sz.w/sz.h),pxH=sz.h>sz.w?longPx:Math.round(longPx*sz.h/sz.w);
   if(pxW*pxH>8e6){const k=Math.sqrt(8e6/(pxW*pxH));pxW=Math.round(pxW*k);pxH=Math.round(pxH*k);}
-  Object.assign(surf,{w:sz.w,h:sz.h,pxW,pxH,ppm:pxW/sz.w,undo:[],redo:[],dr:null,full:true});
-  surf.maxUndo=pxW*pxH>5e6?3:pxW*pxH>2e6?6:15;
+  Object.assign(surf,{w:sz.w,h:sz.h,pxW,pxH,ppm:pxW/sz.w,undo:[],redo:[],undoBytes:0,pend:null,dr:null,full:true});
   surf.layers=[surf.L0];surf.active=0;surf.canvas=surf.L0.canvas;surf.ctx=surf.L0.ctx;surf.L0.visible=true;surf.L0.opacity=1;
   surf.canvas.width=surf.base.width=surf.disp.width=pxW;surf.canvas.height=surf.base.height=surf.disp.height=pxH;surf.mask.width=Math.ceil(pxW/2);surf.mask.height=Math.ceil(pxH/2);surf.maskHas=false;surf.protect=null;
   if(surf.maskTex)surf.maskTex.dispose();surf.maskTex=new THREE.CanvasTexture(surf.mask);surfMat.uniforms.uMask.value=surf.maskTex;surfMat.uniforms.uMaskOn.value=0;
@@ -98,21 +101,48 @@ function createSurface(){
 }
 function resetHistory(){S.before=scaledCopy(surf.disp,1200);S.progress=[scaledCopy(surf.disp,600)];S.strokeCount=0;}
 function applyProtect(){if(!surf.protect)return;surf.ctx.globalCompositeOperation='source-over';surf.ctx.globalAlpha=1;surf.ctx.drawImage(surf.protect,0,0);}
-function snapshot(){applyProtect();const c=mkCanvas(surf.pxW,surf.pxH);c.getContext('2d').drawImage(surf.canvas,0,0);c.fire=fireSnap();c.layer=surf.active;surf.undo.push(c);if(surf.undo.length>surf.maxUndo)surf.undo.shift();surf.redo.length=0;surf.protect=makeProtect();}
-function restore(from,to){PB.drips.length=0;const p=from.pop(),L=surf.layers[p.layer||0]||surf.L0,c=mkCanvas(surf.pxW,surf.pxH);c.getContext('2d').drawImage(L.canvas,0,0);c.fire=fireSnap();c.layer=p.layer||0;to.push(c);fireRestore(p.fire);L.ctx.globalCompositeOperation='source-over';L.ctx.globalAlpha=1;L.ctx.clearRect(0,0,surf.pxW,surf.pxH);L.ctx.drawImage(p,0,0);surf.full=true;surf.protect=makeProtect();}
-function undo(){if(S.mode==='sculpt')return sculptUndo();if(S.mode==='paint'&&S.brush==='air')return airUndo();if(surf.undo.length){restore(surf.undo,surf.redo);toast('Undo');SFX.undo();}}
-function redo(){if(surf.redo.length){restore(surf.redo,surf.undo);toast('Redo');SFX.redo();}}
+// Undo stores only the part of a layer that each edit changed, so even big murals get dozens of steps.
+// snapshot() copies the active layer into one reusable canvas (surf.pre) and opens a pending step; drawing grows its
+// rectangle (growPend); the next snapshot() or undo() crops just that rectangle out of surf.pre.
+const UNDO_BUDGET=160e6,UNDO_MAX=60;
+const fireBytes=f=>f?f.fuel.byteLength+f.type.byteLength+f.state.byteLength:0;
+function snapshot(){applyProtect();commitUndo();const W=surf.pxW,H=surf.pxH;
+  if(!surf.pre||surf.pre.width!==W||surf.pre.height!==H){surf.pre=mkCanvas(W,H);surf.prectx=surf.pre.getContext('2d');}
+  surf.prectx.globalCompositeOperation='source-over';surf.prectx.globalAlpha=1;surf.prectx.clearRect(0,0,W,H);surf.prectx.drawImage(surf.canvas,0,0);
+  surf.pend={L:surf.active,sb:null,fire:fireSnap()};surf.redo.length=0;surf.protect=makeProtect();}
+function commitUndo(){const p=surf.pend;if(!p)return;surf.pend=null;const b=p.sb;if(!b)return;const W=surf.pxW,H=surf.pxH;
+  const x=clamp(Math.floor(b.x0),0,W),y=clamp(Math.floor(b.y0),0,H),w=clamp(Math.ceil(b.x1),0,W)-x,h=clamp(Math.ceil(b.y1),0,H)-y;if(w<=0||h<=0)return;
+  const c=mkCanvas(w,h);c.getContext('2d').drawImage(surf.pre,x,y,w,h,0,0,w,h);const e={L:p.L,x,y,w,h,c,fire:p.fire,bytes:w*h*4+fireBytes(p.fire)};
+  surf.undo.push(e);surf.undoBytes+=e.bytes;
+  while(surf.undo.length>UNDO_MAX||(surf.undoBytes>UNDO_BUDGET&&surf.undo.length>1))surf.undoBytes-=surf.undo.shift().bytes;}
+// Swap a stored rectangle with what's on the layer now; the current pixels become the opposite (redo/undo) step.
+function restore(from,to){PB.drips.length=0;const e=from.pop(),L=surf.layers[e.L]||surf.L0,cur=mkCanvas(e.w,e.h);
+  cur.getContext('2d').drawImage(L.canvas,e.x,e.y,e.w,e.h,0,0,e.w,e.h);const fire=fireSnap();
+  L.ctx.globalCompositeOperation='source-over';L.ctx.globalAlpha=1;L.ctx.clearRect(e.x,e.y,e.w,e.h);L.ctx.drawImage(e.c,e.x,e.y);fireRestore(e.fire);
+  const n={L:e.L,x:e.x,y:e.y,w:e.w,h:e.h,c:cur,fire,bytes:e.w*e.h*4+fireBytes(fire)};to.push(n);
+  if(from===surf.undo){surf.undoBytes-=e.bytes;}else{surf.undoBytes+=n.bytes;}
+  dirtyRect(e.x,e.y,e.x+e.w,e.y+e.h);surf.protect=makeProtect();}
+function undo(){if(S.mode==='sculpt')return sculptUndo();if(S.mode==='paint'&&S.brush==='air')return airUndo();if(stroke.active)endStroke();commitUndo();if(surf.undo.length){restore(surf.undo,surf.redo);toast('Undo');SFX.undo();}else toast('Nothing to undo');}
+function redo(){if(surf.pend&&surf.pend.sb)return;if(surf.redo.length){restore(surf.redo,surf.undo);toast('Redo');SFX.redo();}}
 function fixDrawing(){surf.bctx.globalCompositeOperation='source-over';surf.bctx.globalAlpha=1;surf.bctx.drawImage(surf.canvas,0,0);surf.pattern=surf.ctx.createPattern(surf.base,'no-repeat');for(let i=0;i<surf.tooth.length;i++)surf.tooth[i]>>=1;noiseBurst(0.9,'highpass',3000,0.3);toast('Fixed! Erasers now only lift marks made after this.');}
 function clearSurface(){snapshot();surf.protect=null;surf.ctx.globalAlpha=1;surf.ctx.globalCompositeOperation='source-over';if(surf.active===0){surf.bctx.drawImage(surf.blank,0,0);surf.pattern=surf.ctx.createPattern(surf.base,'no-repeat');surf.tooth.fill(0);if(F){F.fuel.fill(0);F.type.fill(0);F.state.fill(0);F.t.fill(0);F.heat.fill(0);F.active=true;}surf.ctx.drawImage(surf.base,0,0);}else surf.ctx.clearRect(0,0,surf.pxW,surf.pxH);surf.full=true;surf.protect=makeProtect();toast(surf.active?'Layer cleared — Undo brings it back':'Cleared — Undo brings it back');SFX.paper();}
 
 // ================== brushes ==================
-let stroke={active:false,has:false,x:0,y:0,rem:0,bristles:[],lx:null,ly:null};
+// `stroke` is the stroke being drawn (yours, or a friend's in multiplayer). Mirror painting draws extra copies,
+// each with its own state in stroke.mir; smoothing keeps a trailing point in stroke.sx/sy.
+let stroke={active:false,has:false,x:0,y:0,rem:0,bristles:[],lx:null,ly:null,sx:null,sy:null,mir:[{},{},{}]};
 let sndT='',sndL=0;
 function beginStroke(){
-  if(!MP.applying)snapshot();stroke.active=true;stroke.has=false;stroke.rem=0;stroke.lx=null;stroke.tapeA=null;stroke.stDone=false;
+  if(!MP.applying)snapshot();stroke.active=true;stroke.has=false;stroke.rem=0;stroke.lx=null;stroke.sx=null;stroke.tapeA=null;stroke.stDone=false;
   const r=Math.random,[h,s,v]=rgbToHsv(...hexToRgb(S.color));stroke.bristles=[];
   for(let i=0;i<16;i++){const a=r()*TAU,d=Math.sqrt(r());stroke.bristles.push({ox:Math.cos(a)*d,oy:Math.sin(a)*d*0.45,s:0.12+r()*0.16,col:hsvToHex(h,clamp(s+(r()-.5)*.12),clamp(v+(r()-.5)*.16))});}
+  if(!stroke.mir)stroke.mir=[{},{},{}];for(const m of stroke.mir)Object.assign(m,{has:false,rem:0,lx:null,bristles:stroke.bristles});
+  if(!MP.applying&&!NO_COLOR[S.brush])addRecent(S.color);
 }
+// Pen lifted off the canvas mid-stroke (desktop): the next point starts a fresh line.
+function liftStroke(){stroke.has=false;stroke.sx=null;if(stroke.mir)for(const m of stroke.mir)m.has=false;}
+const NO_COLOR={blend:1,eraser:1,finger:1,stump:1,chamois:1,kneaded:1,tape:1,stencil:1,powder:1,gas:1,flame:1,ember:1,paintball:1,air:1};
+function addRecent(hex){const r=S.recent;const i=r.indexOf(hex);if(i===0)return;if(i>0)r.splice(i,1);r.unshift(hex);r.length=Math.min(r.length,10);store.set('recent',r);P.dirty=true;}
 function endStroke(){if(!stroke.active)return;applyProtect();if(S.brush==='tape'&&stroke.tapeA)commitTape();if(!MP.applying){mpSend({t:'e'});setTimeout(tlCapture,30);}stroke.active=false;stroke.has=false;S.strokeCount++;if(S.set.autoProgress&&S.strokeCount%12===0)captureProgress();}
 function captureProgress(){S.progress.push(scaledCopy(surf.disp,600));if(S.progress.length>30)S.progress.splice(1,1);}
 const radiusPx=pr=>Math.max(0.6,S.sizeM*0.5*surf.ppm*(0.35+0.65*pr));
@@ -164,17 +194,29 @@ function sprayFrame(x,y,rPx,pr,dt){
     for(let i=0;i<per;i++){const a=Math.random()*TAU;let g0=0.42*Math.sqrt(-2*Math.log(Math.random()+1e-6));if(g0>1)g0=Math.random();const q=g0*rPx;c.fillRect(cx+Math.cos(a)*q,cy+Math.sin(a)*q,ds,ds);}}
   c.globalAlpha=1;stroke.x=x;stroke.y=y;
 }
+const SMOOTH_K=[1,0.45,0.25,0.12];
 function paintAt(p,dt){
-  const x=p.u*surf.pxW,y=(1-p.v)*surf.pxH;
+  let x=p.u*surf.pxW,y=(1-p.v)*surf.pxH;
   if(!stroke.active)beginStroke();
+  // smoothing: the drawn point trails your hand (time-corrected, so it feels the same at any frame rate)
+  const k=MP.applying?1:SMOOTH_K[S.smooth]||1;
+  if(k<1&&S.brush!=='tape'&&S.brush!=='stencil'){if(stroke.sx==null){stroke.sx=x;stroke.sy=y;}else{const a=1-Math.pow(1-k,Math.max(dt,1/120)*60);stroke.sx+=(x-stroke.sx)*a;stroke.sy+=(y-stroke.sy)*a;}x=stroke.sx;y=stroke.sy;}
   if(S.brush==='tape'){if(!stroke.tapeA)stroke.tapeA=[x,y];stroke.tapeB=[x,y];tapePreview(stroke.tapeA[0],stroke.tapeA[1],x,y);return;}
   if(S.brush==='stencil'){if(!stroke.stDone){stroke.stDone=true;placeStencil(x,y);}return;}
-  const rr2=sprayLike(S.brush)?(p.sprayR??S.sizeM*0.5)*surf.ppm:radiusPx(1)*1.4;
-  if(stroke.has)markDirty(stroke.x,stroke.y,rr2+4);markDirty(x,y,rr2+4);
-  if(S.brush==='spray')sprayFrame(x,y,rr2,p.pressure,dt);else if(S.brush==='powder'||S.brush==='gas')fuelFrame(x,y,rr2,p.pressure,dt,S.brush);else strokeTo(x,y,p.pressure,p.angle);if(S.brush==='ember'&&Math.random()<0.3){uvToWorld(x,y,tV);emit(SMOKE,tV,0,0.3,0,1.5);}
+  const rr2=sprayLike(S.brush)?(p.sprayR??S.sizeM*0.5)*surf.ppm:radiusPx(1)*1.4,W=surf.pxW,H=surf.pxH,a=p.angle||0,sym=p.ps??S.psym,base=stroke;
+  // mirror painting: the same mark again, reflected across the middle of the canvas
+  const pts=[[x,y,a,base]];
+  if(sym==='x'||sym==='xy')pts.push([W-x,y,Math.PI-a,base.mir[0]]);
+  if(sym==='y'||sym==='xy')pts.push([x,H-y,-a,base.mir[1]]);
+  if(sym==='xy')pts.push([W-x,H-y,a+Math.PI,base.mir[2]]);
+  for(const[px,py,pa,st]of pts){stroke=st;
+    if(st.has)markDirty(st.x,st.y,rr2+4);markDirty(px,py,rr2+4);
+    if(S.brush==='spray')sprayFrame(px,py,rr2,p.pressure,dt);else if(S.brush==='powder'||S.brush==='gas')fuelFrame(px,py,rr2,p.pressure,dt,S.brush);else strokeTo(px,py,p.pressure,pa);}
+  stroke=base;
+  if(S.brush==='ember'&&Math.random()<0.3){uvToWorld(x,y,tV);emit(SMOKE,tV,0,0.3,0,1.5);}
   const moved=stroke.lx==null?0:Math.hypot(x-stroke.lx,y-stroke.ly)/surf.ppm;stroke.lx=x;stroke.ly=y;
   sndT=S.brush;sndL=S.brush==='spray'?p.pressure:clamp(moved/Math.max(dt,1e-3)/0.5)*(0.5+0.5*p.pressure);
-  if(!MP.applying&&MP.conn)mpSend({t:'p',b:S.brush,c:S.color,s:S.sizeM,f:S.flow,u:p.u,v:p.v,pr:p.pressure,a:p.angle||0,sr:p.sprayR,dt,ch:S.brush==='charcoal'?S.char:undefined});
+  if(!MP.applying&&MP.conn)mpSend({t:'p',b:S.brush,c:S.color,s:S.sizeM,f:S.flow,u:x/W,v:1-y/H,ps:sym,pr:p.pressure,a:p.angle||0,sr:p.sprayR,dt,ch:S.brush==='charcoal'?S.char:undefined});
 }
 function pickColor(u,v){const d=surf.dctx.getImageData(clamp(Math.floor(u*surf.pxW),0,surf.pxW-1),clamp(Math.floor((1-v)*surf.pxH),0,surf.pxH-1),1,1).data;setColor(rgbToHex(d[0]/255,d[1]/255,d[2]/255));toast('Picked '+S.color);SFX.click();}
 

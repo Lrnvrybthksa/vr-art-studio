@@ -57,6 +57,7 @@ function buildScaffold(sz,cy){
 }
 const headPos=new THREE.Vector3(),fwd=new THREE.Vector3();
 function bringHere(){
+  backing.visible=true;
   scene.updateMatrixWorld();camera.getWorldPosition(headPos);camera.getWorldDirection(fwd);fwd.y=0;if(fwd.lengthSq()<1e-4)fwd.set(0,0,-1);fwd.normalize();
   const sz=SIZES[S.canvasKey];let dist,cy;const floorY=rig.position.y-S.level*LEVEL_H;
   if(S.flat){const mural=sz.kind==='mural';cy=mural?0.015:0.8;dist=mural?Math.max(1.0,sz.h*0.5+0.4):0.3+sz.h*0.5;if(!renderer.xr.isPresenting)dist+=0.3;

@@ -20,7 +20,7 @@ function mpSetup(c,isHost){if(MP.conn){try{c.close();}catch(e){}return;}MP.conn=
 function mpSend(m){if(MP.conn&&MP.conn.open){try{MP.conn.send(m);}catch(e){}}}
 function mpSplat(u,v,col,vel,fire){if(!MP.conn||MP.applying)return;surfMesh.getWorldQuaternion(tQ);const lv=vel.clone().applyQuaternion(tQ.clone().invert());mpSend({t:'sp',u,v2:v,c:col,v:[lv.x,lv.y,lv.z],s:S.sizeM,f:fire});}
 function mpApplyPaint(m){const sv={brush:S.brush,color:S.color,sizeM:S.sizeM,flow:S.flow,char:S.char},st=stroke;stroke=MP.rstroke;Object.assign(S,{brush:m.b,color:m.c,sizeM:m.s,flow:m.f});if(m.ch)S.char=m.ch;
-  try{paintAt({u:m.u,v:m.v,pressure:m.pr,angle:m.a,sprayR:m.sr},m.dt||0.016);}catch(e){}MP.rstroke=stroke;stroke=st;Object.assign(S,sv);}
+  try{paintAt({u:m.u,v:m.v,ps:m.ps||'off',pressure:m.pr,angle:m.a,sprayR:m.sr},m.dt||0.016);}catch(e){}MP.rstroke=stroke;stroke=st;Object.assign(S,sv);}
 function mpRecv(m){if(!m||!m.t)return;MP.applying=true;try{switch(m.t){
   case 'state':{S.canvasKey=m.k;S.surfaceKey=m.sf;createSurface();bringHere();const im=new Image();im.onload=()=>{surf.L0.ctx.drawImage(im,0,0,surf.pxW,surf.pxH);surf.full=true;};im.src=m.img;toast('Synced with your friend\'s canvas');break;}
   case 'cv':S.canvasKey=m.k;S.surfaceKey=m.sf;createSurface();bringHere();break;

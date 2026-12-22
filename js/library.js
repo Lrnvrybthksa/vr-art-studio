@@ -3,7 +3,7 @@
 
 // ================== library (IndexedDB) & gallery ==================
 const DB={db:null,
-  open(){return new Promise((res,rej)=>{try{const r=indexedDB.open('openstudio',3);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('pieces'))d.createObjectStore('pieces',{keyPath:'id'});if(!d.objectStoreNames.contains('refs'))d.createObjectStore('refs',{keyPath:'id'});if(!d.objectStoreNames.contains('media'))d.createObjectStore('media',{keyPath:'id'});};r.onsuccess=()=>{this.db=r.result;res();};r.onerror=()=>rej(r.error);}catch(e){rej(e);}});},
+  open(){return new Promise((res,rej)=>{try{const r=indexedDB.open('openstudio',4);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('pieces'))d.createObjectStore('pieces',{keyPath:'id'});if(!d.objectStoreNames.contains('refs'))d.createObjectStore('refs',{keyPath:'id'});if(!d.objectStoreNames.contains('media'))d.createObjectStore('media',{keyPath:'id'});if(!d.objectStoreNames.contains('autosave'))d.createObjectStore('autosave',{keyPath:'id'});};r.onsuccess=()=>{this.db=r.result;res();};r.onerror=()=>rej(r.error);}catch(e){rej(e);}});},
   req(store,mode,fn){return new Promise((res,rej)=>{if(!this.db)return rej('no db');const st=this.db.transaction(store,mode).objectStore(store);const r=fn(st);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});},
   all(){return this.req('pieces','readonly',s=>s.getAll());},put(o){return this.req('pieces','readwrite',s=>s.put(o));},del(id){return this.req('pieces','readwrite',s=>s.delete(id));},
   allRefs(){return this.req('refs','readonly',s=>s.getAll());},putRef(o){return this.req('refs','readwrite',s=>s.put(o));},delRef(id){return this.req('refs','readwrite',s=>s.delete(id));},
@@ -16,6 +16,7 @@ async function loadLibrary(){
   const old=store.get('gallery',null);
   if(old&&old.length){for(const url of old){try{const png=await (await fetch(url)).blob();const it={id:'old_'+Math.random().toString(36).slice(2),name:'Piece '+(library.length+1),created:Date.now(),sizeKey:'medium',surfaceKey:'canvas',star:true,png,thumb:png};library.unshift(it);await DB.put(plain(it));}catch(e){}}try{localStorage.removeItem('openstudio_gallery');}catch(e){}}
   for(const it of library){try{it.bmp=await createImageBitmap(it.thumb);}catch(e){}}
+  await autosaveRestore();
   try{const refs=(await DB.allRefs()).sort((a,b)=>b.created-a.created);for(const r of refs){try{const img=await createImageBitmap(r.blob);S.photos.push({id:r.id,created:r.created,blob:r.blob,img,thumb:await createImageBitmap(scaledCopy(img,320))});}catch(e){}}}catch(e){}
   updatePhotoCount();
   loadMedia();

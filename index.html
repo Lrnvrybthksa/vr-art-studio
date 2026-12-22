@@ -31,12 +31,11 @@
 // three.js is loaded as a module, then the app's own files (js/*.js) run in order as classic scripts.
 // They share one global scope, so a function in one file can use variables from another.
 import * as THREE from 'three';
-import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { ARButton } from 'three/addons/webxr/ARButton.js';
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-Object.assign(window,{THREE,VRButton,ARButton,mergeVertices,mergeGeometries});
-const VERSION='6'; // bump this after changing any js file so headsets don't use an old cached copy
-const FILES=['core', 'audio', 'surface', 'stand', 'reference', 'tools', 'fire', 'sculpt', 'library', 'export', 'panel', 'lessons', 'worlds', 'xr', 'desktop', 'media', 'layers', 'air', 'timelapse', 'social', 'passthrough', 'multiplayer', 'glass', 'moretabs', 'photos', 'main'];
+Object.assign(window,{THREE,XRHandModelFactory,mergeVertices,mergeGeometries});
+const VERSION='7'; // bump this after changing any js file so headsets don't use an old cached copy
+const FILES=['core', 'audio', 'surface', 'stand', 'reference', 'tools', 'fire', 'sculpt', 'library', 'export', 'panel', 'lessons', 'worlds', 'xr', 'desktop', 'media', 'layers', 'air', 'timelapse', 'social', 'xrsession', 'multiplayer', 'glass', 'moretabs', 'photos', 'autosave', 'main'];
 for(const f of FILES){const s=document.createElement('script');s.src='js/'+f+'.js?v='+VERSION;s.async=false;
   s.onerror=()=>{document.getElementById('hud').insertAdjacentHTML('beforeend','<br><b style="color:#f66">Could not load js/'+f+'.js — try reloading.</b>');};document.head.appendChild(s);}
 </script>
