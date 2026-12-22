@@ -7,6 +7,7 @@ A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffoldi
 ## Features
 - **15 canvas sizes** — 20 cm mini up to a 25×10 m tower wall. Murals 7 m+ come with climbable scaffolding.
 - **10 tools** — round, flat, bristle, watercolor, ink, pencil, charcoal/pastel (with paper grain), spray can, blend, eraser
+- **🔥 Fire art (digital only)** — flamethrower that scorches and ignites, gunpowder you sprinkle on a canvas laid flat and light (sooty bursts and smoke stains), fuel lines that burn along the path you paint, flaming paintballs, and an ember pen for wood-burning on a new wood panel surface
 - **Paintball gun** — shoot paintballs in any color (or random colors), full auto or single shot, with real splats, splatter and drips — made for murals
 - **Paint mixing** that behaves like real pigment, 4 palettes (artist, grays, spray, drawing), saved custom paints
 - **Sculpting** — add, carve, smooth, grab; turntable, symmetry, 8 clay types, undo, export .obj (Blender / 3D printing)
