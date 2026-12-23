@@ -39,6 +39,7 @@ function roomLights(sky_,ground,hi,dir,di,pos,tint=[1,1,1]){roomLight={sky:sky_,
 function applyLight(){const p=LIGHTS[S.set.light],L=p&&p.sky?p:roomLight;if(!L)return;hemi.color.set(L.sky);hemi.groundColor.set(L.ground);hemi.intensity=L.hi;sun.color.set(L.dir);sun.intensity=L.di;if(roomLight)sun.position.set(...roomLight.pos);
   if(S.scr.dim&&typeof screenRoot!=='undefined'&&screenRoot.visible){hemi.intensity*=0.3;sun.intensity*=0.3;}lampLight.visible=!!(p&&p.lamp)||S.set.lamp;applyOverlays();P.dirty=true;}
 function buildRoom(k){
+  if(S.room==='gallery'&&k!=='gallery')leaveGallery();
   S.room=k;clearGroup(roomGroup,new Set([galleryGroup]));roomTick=null;S.theater=null;scene.fog=null;P.dirty=true;setAmbience(k);
   if(k==='studio'){
     roomLights('#fff4e2','#8a7660',1.3,'#ffe2b8',1.6,[-6,8,2],[1,.95,.88]);roomGroup.add(sky('#bfdcf5','#e8f1f8','#d9d3c7'));

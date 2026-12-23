@@ -11,7 +11,7 @@ addEventListener('paste',async e=>{for(const it of(e.clipboardData?.items||[]))i
 function updatePhotoCount(){const el=document.getElementById('photoCount');if(el)el.textContent=S.photos.length?S.photos.length+' saved':'';}
 function requestPhoto(){if(renderer.xr.isPresenting){toast('The file picker can\'t open inside VR — exit VR, tap “📷 Load reference photo”, then come back');SFX.error();return;}fileInput.click();}
 async function addPhoto(blob,silent){
-  try{const img=await createImageBitmap(blob);const p={id:'ph_'+Date.now()+'_'+Math.random().toString(36).slice(2,5),created:Date.now(),blob,img,thumb:await createImageBitmap(scaledCopy(img,320))};
+  try{const img=await loadPhotoBitmap(blob);const p={id:'ph_'+Date.now()+'_'+Math.random().toString(36).slice(2,5),created:Date.now(),blob,img,thumb:await createImageBitmap(scaledCopy(img,320))};
     S.photos.unshift(p);try{await DB.putRef({id:p.id,created:p.created,blob});}catch(e){}updatePhotoCount();selectPhoto(p.id);if(!silent){toast('Photo loaded — it\'s on the reference board');SFX.save();}}
   catch(e){toast('Could not read that image');}
 }

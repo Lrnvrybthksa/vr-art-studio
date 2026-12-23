@@ -54,6 +54,9 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Faster sculpting**: only the clay around the brush is relit each frame (was the whole lump, ~9,000 points).
 - **Air painting scales**: older air strokes are packed into a few shared meshes (100 strokes: 146 → 42 draw calls); the last 20 can still be undone one by one.
 - **No freeze entering glass mode**: the furnace reuses the fire light instead of adding a new one (which recompiled every material).
+- **Smoother world changes**: shaders for a new world compile in the background before it appears (no more half-second freeze where the headset supports it), and the debug shader check is off (`?debug` turns it back on).
+- **Smoother glass shaping**: the piece is updated in place instead of rebuilt every frame.
+- **Less memory**: reference photos are kept at most 2048 px (a 12 MP photo: 48 → 12.6 MB), and gallery pictures are freed when you leave the gallery or un-star a piece (up to ~130 MB of GPU memory).
 - **Refresh rate** choice in the VR & MR tab (72 / 90 / 120 Hz where the headset allows).
 - **Smoother painting**: changed areas upload straight from the canvas (no per-frame copies for the garbage collector), fire skips cold cells, idle fire particles and gallery visitors cost fewer draw calls.
 

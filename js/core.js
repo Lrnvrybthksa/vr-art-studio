@@ -23,6 +23,10 @@ function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);
 const store={get(k,d){try{const v=localStorage.getItem('openstudio_'+k);return v?JSON.parse(v):d;}catch(e){return d;}},set(k,v){try{localStorage.setItem('openstudio_'+k,JSON.stringify(v));return true;}catch(e){return false;}}};
 const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 function scaledCopy(src,maxSide){const s=Math.min(1,maxSide/Math.max(src.width,src.height));const c=mkCanvas(Math.max(1,Math.round(src.width*s)),Math.max(1,Math.round(src.height*s)));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c;}
+// Decodes a photo but keeps at most 2048 px on its longest side: a 12-megapixel phone photo would otherwise hold
+// ~48 MB of memory for as long as the app is open, and nothing here shows photos bigger than 2048.
+async function loadPhotoBitmap(blob,maxSide=2048){const full=await createImageBitmap(blob),s=maxSide/Math.max(full.width,full.height);if(s>=1)return full;
+  try{const small=await createImageBitmap(full,{resizeWidth:Math.round(full.width*s),resizeHeight:Math.round(full.height*s),resizeQuality:'high'});full.close();return small;}catch(e){return full;}}
 // Turns a canvas into an image file (PNG/JPEG). Big canvases are encoded on a background thread (Web Worker),
 // because encoding a mural on the main thread freezes the headset view for a moment. Falls back to toBlob.
 const canvasBlobMain=(c,type='image/png',q)=>new Promise(r=>c.toBlob(r,type,q));
@@ -91,6 +95,9 @@ function curPhoto(){return S.photos.find(p=>p.id===S.photoId)||null;}
 
 // ================== renderer / scene ==================
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:false});renderer.setClearColor(0x000000,1);
+// Shader error checking reads back each compile log, which makes the browser wait for every shader to finish (a freeze
+// when a new world appears). Our shaders are three's built-in ones, so the check only costs time; add ?debug to turn it on.
+renderer.debug.checkShaderErrors=/[?&]debug/.test(location.search);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;

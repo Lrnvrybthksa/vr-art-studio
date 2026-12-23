@@ -36,8 +36,26 @@ const hotMat=new THREE.MeshStandardMaterial({color:'#ffb060',emissive:'#ff5a10',
 function swirlTex(hex){const c=mkCanvas(256,64),x=c.getContext('2d');x.fillStyle='#ffffff';x.fillRect(0,0,256,64);x.fillStyle=hex;for(let i=-2;i<12;i++){x.beginPath();x.moveTo(i*28,0);x.lineTo(i*28+14,0);x.lineTo(i*28+44,64);x.lineTo(i*28+30,64);x.fill();}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;}
 function glassNew(){const N=GL.N;GL.prof=new Float32Array(N);for(let i=0;i<N;i++){const t=i/(N-1);GL.prof[i]=i===0?0.012:Math.max(0.012,0.045*Math.pow(Math.sin(Math.PI*Math.min(1,0.15+t*0.85)),0.6));}
   GL.len=0.12;GL.heat=1;GL.cooled=false;GL.open=false;glassRebuild();SFX.squish();}
-function glassRebuild(){const N=GL.N,pts=[];for(let i=0;i<N;i++)pts.push(new THREE.Vector2(Math.max(0.002,GL.prof[i]),i/(N-1)*GL.len));if(!GL.open)pts.push(new THREE.Vector2(0.0005,GL.len+0.0005));
-  const g=new THREE.LatheGeometry(pts,40);if(!GL.mesh){GL.mesh=new THREE.Mesh(g,hotMat);GL.mesh.rotation.z=-Math.PI/2;GL.spinner.add(GL.mesh);}else{GL.mesh.geometry.dispose();GL.mesh.geometry=g;}}
+// While shaping, the piece changes every frame. Building a new LatheGeometry each time made garbage for the browser
+// to clean up (small stutters), so when the point count is unchanged we rewrite the same buffers in place, using the
+// same layout and normals three.js's LatheGeometry uses.
+const GL_SEG=40,glSin=[],glCos=[];for(let i=0;i<=GL_SEG;i++){const ph=i/GL_SEG*Math.PI*2;glSin.push(Math.sin(ph));glCos.push(Math.cos(ph));}
+let glPx=new Float32Array(0),glPy=glPx,glNx=glPx,glNy=glPx;
+function glassRebuild(){const N=GL.N,M=N+(GL.open?0:1);
+  if(glPx.length!==M){glPx=new Float32Array(M);glPy=new Float32Array(M);glNx=new Float32Array(M);glNy=new Float32Array(M);}
+  for(let i=0;i<N;i++){glPx[i]=Math.max(0.002,GL.prof[i]);glPy[i]=i/(N-1)*GL.len;}if(!GL.open){glPx[N]=0.0005;glPy[N]=GL.len+0.0005;}
+  const g0=GL.mesh&&GL.mesh.geometry;
+  if(!g0||g0.userData.M!==M){const pts=[];for(let i=0;i<M;i++)pts.push(new THREE.Vector2(glPx[i],glPy[i]));
+    const g=new THREE.LatheGeometry(pts,GL_SEG);g.userData.M=M;g.attributes.position.setUsage(THREE.DynamicDrawUsage);g.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+    if(!GL.mesh){GL.mesh=new THREE.Mesh(g,hotMat);GL.mesh.rotation.z=-Math.PI/2;GL.spinner.add(GL.mesh);}else{GL.mesh.geometry.dispose();GL.mesh.geometry=g;}return;}
+  // normals of the profile line, exactly as LatheGeometry computes them
+  let px=0,py=0;
+  for(let j=0;j<M;j++){if(j===M-1){const l=Math.hypot(px,py)||1;glNx[j]=px/l;glNy[j]=py/l;break;}
+    const dx=glPx[j+1]-glPx[j],dy=glPy[j+1]-glPy[j],cx=dy,cy=-dx;
+    let nx=cx,ny=cy;if(j>0){nx+=px;ny+=py;}const l=Math.hypot(nx,ny)||1;glNx[j]=nx/l;glNy[j]=ny/l;px=cx;py=cy;}
+  const P=g0.attributes.position.array,Nn=g0.attributes.normal.array;let o=0;
+  for(let i=0;i<=GL_SEG;i++){const sn=glSin[i],cs=glCos[i];for(let j=0;j<M;j++,o+=3){P[o]=glPx[j]*sn;P[o+1]=glPy[j];P[o+2]=glPx[j]*cs;Nn[o]=glNx[j]*sn;Nn[o+1]=glNy[j];Nn[o+2]=glNx[j]*cs;}}
+  g0.attributes.position.needsUpdate=true;g0.attributes.normal.needsUpdate=true;g0.computeBoundingSphere();}
 function glassPlace(){scene.updateMatrixWorld();camera.getWorldPosition(headPos);camera.getWorldDirection(fwd);fwd.y=0;if(fwd.lengthSq()<1e-4)fwd.set(0,0,-1);fwd.normalize();
   GL.root.position.copy(headPos).addScaledVector(fwd,renderer.xr.isPresenting?0.5:1.0);GL.root.position.y=rig.position.y-S.level*LEVEL_H;GL.root.rotation.set(0,0,0);GL.root.lookAt(headPos.x,GL.root.position.y,headPos.z);GL.root.visible=true;GL.placed=true;
   if(!renderer.xr.isPresenting)camera.rotation.x=-0.35;}

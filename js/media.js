@@ -59,7 +59,13 @@ function togglePlay(){if(!V.el){toast('Pick a video first');return;}if(V.el.paus
 function seekMedia(d){if(V.el&&isFinite(V.el.duration))V.el.currentTime=clamp(V.el.currentTime+d,0,V.el.duration);P.dirty=true;}
 function nextMedia(dir){const n=S.media.length;if(!n)return;const i=S.media.findIndex(m=>m.id===S.mediaId);showMedia(S.media[((i<0?0:i+dir)%n+n)%n].id);}
 function applyHide(){surfaceRoot.visible=!S.scr.hideCanvas;if(S.scr.hideCanvas)refRoot.visible=false;else placeRef();}
-function gotoRoom(k){if(S.room===k)return;buildRoom(k);rig.position.set(0,0,0);rig.rotation.set(0,0,0);S.level=0;
+// Shaders for a new world are compiled in the background (where the browser supports it) while the world stays hidden
+// for a moment, so the headset keeps drawing smoothly instead of freezing.
+let roomWarm=0;
+function warmRoom(){const id=++roomWarm;if(!renderer.extensions.has('KHR_parallel_shader_compile')||MR.pass)return;
+  roomGroup.visible=false;const show=()=>{if(id===roomWarm&&!MR.pass)roomGroup.visible=true;};
+  renderer.compileAsync(roomGroup,camera,scene).then(show,show);setTimeout(show,1500);}
+function gotoRoom(k){if(S.room===k)return;buildRoom(k);warmRoom();rig.position.set(0,0,0);rig.rotation.set(0,0,0);S.level=0;
   setTimeout(()=>{bringHere();if(S.mode==='sculpt')placeClay();if(screenRoot.visible&&S.scr.pos!=='theater')placeScreen();applyHide();},50);toast('Welcome to '+((ROOMS.find(r=>r[0]===k)||[0,k])[1]));}
 function afterRoom(k){
   if(S.theater){S.scr.pos='theater';S.scr.width=S.theater.w;S.scr.curved=!!S.theater.curved;screenRoot.visible=true;ensureScreenTex();rebuildScreen();placeScreen();V.placed=true;S.scr.hideCanvas=true;}

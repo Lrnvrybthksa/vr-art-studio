@@ -17,7 +17,7 @@ async function loadLibrary(){
   if(old&&old.length){for(const url of old){try{const png=await (await fetch(url)).blob();const it={id:'old_'+Math.random().toString(36).slice(2),name:'Piece '+(library.length+1),created:Date.now(),sizeKey:'medium',surfaceKey:'canvas',star:true,png,thumb:png};library.unshift(it);await DB.put(plain(it));}catch(e){}}try{localStorage.removeItem('openstudio_gallery');}catch(e){}}
   for(const it of library){try{it.bmp=await createImageBitmap(it.thumb);}catch(e){}}
   await autosaveRestore();
-  try{const refs=(await DB.allRefs()).sort((a,b)=>b.created-a.created);for(const r of refs){try{const img=await createImageBitmap(r.blob);S.photos.push({id:r.id,created:r.created,blob:r.blob,img,thumb:await createImageBitmap(scaledCopy(img,320))});}catch(e){}}}catch(e){}
+  try{const refs=(await DB.allRefs()).sort((a,b)=>b.created-a.created);for(const r of refs){try{const img=await loadPhotoBitmap(r.blob);S.photos.push({id:r.id,created:r.created,blob:r.blob,img,thumb:await createImageBitmap(scaledCopy(img,320))});}catch(e){}}}catch(e){}
   updatePhotoCount();
   loadMedia();
   P.dirty=true;if(S.room==='gallery')refreshGallery();
@@ -40,13 +40,15 @@ async function savePhotoToLibrary(c){const png=await canvasBlob(c,'image/png'),t
   try{it.bmp=await createImageBitmap(tc);}catch(e){}library.unshift(it);try{await DB.put(plain(it));}catch(e){}P.dirty=true;}
 async function openPiece(it){
   S.canvasKey=SIZES[it.sizeKey]?it.sizeKey:'medium';S.surfaceKey=it.surfaceKey||'canvas';if(it.frame){S.frame=it.frame;S.mat=it.mat||'none';S.matW=it.matW||0.05;}createSurface();
-  try{const b=await createImageBitmap(it.png);surf.ctx.drawImage(b,0,0,surf.pxW,surf.pxH);}catch(e){}
+  try{const b=await createImageBitmap(it.png);surf.ctx.drawImage(b,0,0,surf.pxW,surf.pxH);b.close?.();}catch(e){}
   surf.full=true;composite(0,0,surf.pxW,surf.pxH);S.currentId=it.id;resetHistory();if(S.mode==='sculpt')setMode('paint');bringHere();toast('Opened “'+it.name+'” — keep painting!');SFX.paper();P.dirty=true;
 }
 async function toggleStar(it){it.star=!it.star;try{await DB.put(plain(it));}catch(e){}toast(it.star?'★ Showcased in the Gallery Hall':'Removed from the Gallery Hall');SFX.toggle();P.dirty=true;if(S.room==='gallery')refreshGallery();}
 async function deletePiece(it){library=library.filter(x=>x!==it);dropGalTex(it.id);if(S.currentId===it.id)S.currentId=null;S.sel=null;try{await DB.del(it.id);}catch(e){}toast('Deleted');SFX.paper();P.dirty=true;if(S.room==='gallery')refreshGallery();}
 async function getGalTex(it){if(galTex.has(it.id))return galTex.get(it.id);const b=await createImageBitmap(it.png);const c=scaledCopy(b,1024);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.userData.keep=true;b.close?.();const o={tex:t,aspect:c.width/c.height};galTex.set(it.id,o);return o;}
 function dropGalTex(id){const o=galTex.get(id);if(o){o.tex.dispose();galTex.delete(id);}}
+// Leaving the gallery world frees its pictures (up to 24 × 1024 px, ~130 MB of GPU memory); they reload when you come back.
+function leaveGallery(){galToken++;clearGroup(galleryGroup);for(const id of[...galTex.keys()])dropGalTex(id);}
 const galleryGroup=new THREE.Group();galleryGroup.userData.dyn=true;
 const SLOTS=[];for(const x of[0,-3.4,3.4])SLOTS.push([x,1.9,-4.82,0]);for(const z of[-2,2,-6,-10]){SLOTS.push([-11.9,1.9,z,Math.PI/2]);SLOTS.push([11.9,1.9,z,-Math.PI/2]);}
 for(const x of[-10,-6,-2,2,6,10])SLOTS.push([x,1.9,-12.9,0]);for(const x of[0,-3.4,3.4])SLOTS.push([x,1.9,-5.18,Math.PI]);for(const x of[-8,-4,4,8])SLOTS.push([x,1.9,4.9,Math.PI]);
@@ -55,6 +57,8 @@ async function refreshGallery(){
   const my=++galToken;const items=library.filter(x=>x.star&&x.kind!=='photo').slice(0,SLOTS.length);const tex=[];
   for(const it of items){try{tex.push([it,await getGalTex(it)]);}catch(e){}}
   if(my!==galToken)return;clearGroup(galleryGroup);
+  // free pictures that are no longer hung (un-starred pieces kept their texture forever before)
+  const hung=new Set(items.map(x=>x.id));for(const id of[...galTex.keys()])if(!hung.has(id))dropGalTex(id);
   if(!items.length){const c=mkCanvas(1024,400),x=c.getContext('2d');x.fillStyle='#f4f2ee';x.fillRect(0,0,1024,400);x.fillStyle='#333';x.font='700 56px system-ui';x.textAlign='center';x.fillText('Your private gallery',512,140);x.font='400 34px system-ui';x.fillText('Save pieces, then tap ★ Showcase in the Save tab',512,230);x.fillText('to hang them here (24 frames).',512,285);
     const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.0),new THREE.MeshBasicMaterial({map:t}));sign.position.set(0,1.8,-4.83);galleryGroup.add(sign);}
   tex.forEach(([it,g],i)=>{const[x,y,z,ry]=SLOTS[i];let w=2.0,h=w/g.aspect;if(h>1.6){h=1.6;w=h*g.aspect;}
