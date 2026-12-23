@@ -111,6 +111,7 @@ test('pointing around the menu leaves the same picture as redrawing all of it', 
   const worst = await page.evaluate(() => {
     let chipError = 0,
       odd = 0;
+    const where = {}; // tab and spot → how many pixels differ, and by how much at most
     for (const tab of ['paint', 'create', 'sculpt', 'settings']) {
       S.tab = tab;
       P.dirty = true;
@@ -128,10 +129,18 @@ test('pointing around the menu leaves the same picture as redrawing all of it', 
         chip = textureError(panelTex, P.c);
       drawPanel();
       const all = P.c.getContext('2d').getImageData(0, 0, 1024, 832).data;
-      for (let i = 0; i < all.length; i++) if (Math.abs(all[i] - partly[i]) > 3) odd++;
+      for (let i = 0; i < all.length; i++) {
+        const e = Math.abs(all[i] - partly[i]);
+        if (e <= 3) continue;
+        odd++;
+        const k = tab + ' ' + (((i >> 2) % 1024) >> 6) * 64 + ',' + ((i >> 12) >> 5) * 32;
+        const w = (where[k] = where[k] || [0, 0]);
+        w[0]++;
+        w[1] = Math.max(w[1], e);
+      }
       chipError = Math.max(chipError, chip);
     }
-    return { chipError, odd };
+    return { chipError, odd, where };
   });
   // a few corner pixels may be rounded differently where the redrawn part ends
   assert.ok(worst.chipError <= 1 && worst.odd < 400, JSON.stringify(worst));
