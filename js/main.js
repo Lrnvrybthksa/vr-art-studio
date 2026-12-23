@@ -45,11 +45,9 @@ renderer.setAnimationLoop(() => {
     lastToast = toastOn;
     P.dirty = true;
   }
-  if (P.dirty) {
-    drawPanel();
-    P.dirty = false;
-  }
-  if (surf.full || surf.dr) uploadSurface();
+  paperTick();
+  refreshPanel();
+  if (surf.full || surf.dr || surf.strip != null) uploadSurface();
   else if (surf.mipStale) refreshMips();
   autosaveTick();
   if (photoRequest) {
@@ -61,6 +59,7 @@ renderer.setAnimationLoop(() => {
     flashT -= dt;
     flashMesh.material.opacity = Math.max(0, flashT * 3);
   }
+  fastLightTick();
   renderer.render(scene, camera);
   perfEnd();
 });

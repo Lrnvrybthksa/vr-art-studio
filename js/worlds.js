@@ -85,6 +85,26 @@ function mergeStatic(root) {
     }
   }
 }
+// Combine flat see-through decorations (puddles, glows, signs) into one mesh. Each part keeps its own color and
+// see-through amount, stored on its corners. parts: [geometry, position, color, opacity, lying flat on the ground?]
+function mergeSeeThrough(parts, opts) {
+  const geos = parts.map(([g, pos, color, opacity, flat]) => {
+    if (flat) g.rotateX(-Math.PI / 2);
+    g.translate(...pos);
+    const c = new THREE.Color(color),
+      n = g.attributes.position.count,
+      a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b, opacity], i * 4);
+    return g.setAttribute('color', new THREE.BufferAttribute(a, 4));
+  });
+  const m = new THREE.Mesh(
+    mergeGeometries(geos, false),
+    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, ...opts }),
+  );
+  geos.forEach((g) => g.dispose());
+  roomGroup.add(m);
+  return m;
+}
 function texCanvas(size, draw, rep) {
   const c = mkCanvas(size, size);
   draw(c.getContext('2d'), size, mulberry32(3));
@@ -836,32 +856,8 @@ function buildRoom(k) {
           w = 6 + r() * 2;
         box(w, h, 7.6, basic('#ffffff', { map: r() < 0.5 ? wt : wt2 }), side * (4.2 + w / 2), h / 2, z);
       }
-    const neonMat = (text, col) => {
-      const c = mkCanvas(512, 160),
-        x = c.getContext('2d');
-      x.font = '800 88px system-ui,sans-serif';
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.shadowColor = col;
-      x.shadowBlur = 30;
-      x.strokeStyle = col;
-      x.lineWidth = 7;
-      x.strokeText(text, 256, 84);
-      x.shadowBlur = 14;
-      x.fillStyle = '#ffffff';
-      x.fillText(text, 256, 84);
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      return new THREE.MeshBasicMaterial({
-        map: t,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false,
-      });
-    };
-    const signs = [];
-    [
+    // all signs share one picture (a row each) and one mesh, farthest first so near ones cover far ones
+    const signText = [
       ['PAINT', '#ff3e9a'],
       ['OPEN 24H', '#3ee8ff'],
       ['ART ★', '#ffe14a'],
@@ -870,13 +866,34 @@ function buildRoom(k) {
       ['ARCADE', '#5aff8a'],
       ['GALLERY', '#ff9f3e'],
       ['MURALS', '#ff6ad5'],
-    ].forEach(([t, col], i) => {
-      const side = i % 2 ? -1 : 1,
-        m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.69), neonMat(t, col));
-      m.position.set(side * 3.1, 3.6 + (i % 3) * 1.6, 2 - i * 6.5);
-      roomGroup.add(m);
-      signs.push(m);
+    ];
+    const signCanvas = mkCanvas(512, 160 * signText.length),
+      sx = signCanvas.getContext('2d');
+    sx.font = '800 88px system-ui,sans-serif';
+    sx.textAlign = 'center';
+    sx.textBaseline = 'middle';
+    const signParts = signText.map(([text, col], i) => {
+      const y = i * 160;
+      sx.save();
+      sx.beginPath();
+      sx.rect(0, y + 1, 512, 158);
+      sx.clip();
+      sx.shadowColor = col;
+      sx.shadowBlur = 30;
+      sx.strokeStyle = col;
+      sx.lineWidth = 7;
+      sx.strokeText(text, 256, y + 84);
+      sx.shadowBlur = 14;
+      sx.fillStyle = '#ffffff';
+      sx.fillText(text, 256, y + 84);
+      sx.restore();
+      const g = new THREE.PlaneGeometry(2.2, 0.69),
+        uv = g.attributes.uv;
+      for (let q = 0; q < 4; q++) uv.setY(q, 1 - (i + 1 - uv.getY(q)) / signText.length);
+      return [g, [(i % 2 ? -1 : 1) * 3.1, 3.6 + (i % 3) * 1.6, 2 - i * 6.5], '#ffffff', 1];
     });
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
     // Neon glow on the wet street: soft additive patches instead of 3 point lights. Real lights cost every lit surface
     // extra work on every pixel and make all materials recompile when you enter or leave this world.
     const glowTex = (() => {
@@ -891,49 +908,38 @@ function buildRoom(k) {
       const t = new THREE.CanvasTexture(c);
       return t;
     })();
-    [
+    const puddles = [];
+    for (let i = 0; i < 12; i++)
+      puddles.push([
+        new THREE.CircleGeometry(0.5 + Math.random() * 0.9, 20),
+        [(Math.random() - 0.5) * 6, 0.01, 4 - Math.random() * 40],
+        ['#3a2a6a', '#4a2050', '#1f3a5a'][i % 3],
+        0.7,
+        true,
+      ]);
+    mergeSeeThrough(puddles).renderOrder = -2;
+    const glows = [];
+    for (const [c, x, z] of [
       ['#ff3e9a', 3.5, 4],
       ['#3ee8ff', -3.5, -2.5],
       ['#b15cff', 3.5, -22],
-    ].forEach(([c, x, z]) => {
-      const gl = new THREE.Mesh(
-        new THREE.PlaneGeometry(9, 9),
-        new THREE.MeshBasicMaterial({
-          map: glowTex,
-          color: c,
-          transparent: true,
-          opacity: 0.13,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
+    ])
+      glows.push(
+        [new THREE.PlaneGeometry(9, 9), [x, 0.015, z], c, 0.13, true],
+        [new THREE.PlaneGeometry(2.2, 5), [x * 0.72, 0.02, z + 2.5], c, 0.08, true],
       );
-      gl.rotation.x = -Math.PI / 2;
-      gl.position.set(x, 0.015, z);
-      roomGroup.add(gl);
-      const st = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.2, 5),
-        new THREE.MeshBasicMaterial({
-          map: glowTex,
-          color: c,
-          transparent: true,
-          opacity: 0.08,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
-      );
-      st.rotation.x = -Math.PI / 2;
-      st.position.set(x * 0.72, 0.02, z + 2.5);
-      roomGroup.add(st);
-    });
-    for (let i = 0; i < 12; i++) {
-      const pd = new THREE.Mesh(
-        new THREE.CircleGeometry(0.5 + Math.random() * 0.9, 20),
-        basic(['#3a2a6a', '#4a2050', '#1f3a5a'][i % 3], { transparent: true, opacity: 0.7 }),
-      );
-      pd.rotation.x = -Math.PI / 2;
-      pd.position.set((Math.random() - 0.5) * 6, 0.01, 4 - Math.random() * 40);
-      roomGroup.add(pd);
-    }
+    mergeSeeThrough(glows, {
+      map: glowTex,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }).renderOrder = -1;
+    const signs = mergeSeeThrough(signParts.reverse(), {
+        map: signTex,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      }),
+      signLit = {};
     for (let z = 2; z > -40; z -= 10)
       for (let i = 0; i < 9; i++) {
         const b = new THREE.Mesh(
@@ -945,30 +951,42 @@ function buildRoom(k) {
       }
     box(1, 2, 0.8, lam('#2a2a3a'), 3.4, 1, -3);
     box(0.8, 1.2, 0.02, basic('#3ee8ff'), 3.4, 1.2, -2.59);
+    // Rain: the drops stay put in memory and the graphics chip works out how far each has fallen.
     const RN = 500,
-      rain = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.008, 0.35, 0.008),
-        basic('#a9b8ff', { transparent: true, opacity: 0.45 }),
-        RN,
-      ),
-      rd = [];
-    for (let i = 0; i < RN; i++)
-      rd.push([(Math.random() - 0.5) * 16, Math.random() * 12, 4 - Math.random() * 22]);
+      rainMat = basic('#a9b8ff', { transparent: true, opacity: 0.45 }),
+      rainTime = { value: 0 },
+      rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.008, 0.35, 0.008), rainMat, RN);
+    rainMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = rainTime;
+      sh.vertexShader = sh.vertexShader
+        .replace('void main() {', 'uniform float uTime;\nvoid main() {')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          transformed.y+=mod(instanceMatrix[3].y-uTime*14.0,12.0)-instanceMatrix[3].y;`,
+        );
+    };
+    rainMat.customProgramCacheKey = () => 'rain';
+    dummy.rotation.set(0, 0, 0);
+    for (let i = 0; i < RN; i++) {
+      dummy.position.set((Math.random() - 0.5) * 16, Math.random() * 12, 4 - Math.random() * 22);
+      dummy.updateMatrix();
+      rain.setMatrixAt(i, dummy.matrix);
+    }
+    rain.frustumCulled = false;
     roomGroup.add(rain);
     roomTick = (dt, t) => {
-      for (let i = 0; i < RN; i++) {
-        const q = rd[i];
-        q[1] -= dt * 14;
-        if (q[1] < 0) q[1] += 12;
-        dummy.position.set(q[0], q[1], q[2]);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        rain.setMatrixAt(i, dummy.matrix);
+      rainTime.value = t % 1200; // a multiple of the 12 m the drops fall, so the jump back is invisible
+      // two of the signs flicker
+      for (const i of [1, 5]) {
+        const lit = Math.sin(t * 13 + i * 7) > 0.85 ? 0.25 : 1;
+        if (signLit[i] === lit) continue;
+        signLit[i] = lit;
+        const col = signs.geometry.attributes.color,
+          first = (signText.length - 1 - i) * 4;
+        for (let q = 0; q < 4; q++) col.setW(first + q, lit);
+        col.needsUpdate = true;
       }
-      rain.instanceMatrix.needsUpdate = true;
-      signs.forEach((m, i) => {
-        m.material.opacity = (i === 1 || i === 5) && Math.sin(t * 13 + i * 7) > 0.85 ? 0.25 : 1;
-      });
     };
   } else if (k === 'reef') {
     roomLights('#86dcff', '#0b3a52', 1.1, '#c8f2ff', 1.3, [2, 14, 1], [0.86, 1, 1.04]);
@@ -2064,5 +2082,7 @@ function buildRoom(k) {
     };
   }
   mergeStatic(roomGroup);
+  fastLights(roomGroup);
+  findRoomPoints();
   afterRoom(k);
 }

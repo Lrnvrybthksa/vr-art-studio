@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, create, painting, tools, voice, vr]
+        part: [app, create, painting, smooth, tools, voice, vr]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

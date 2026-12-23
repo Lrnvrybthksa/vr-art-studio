@@ -10,6 +10,8 @@ const P = {
   active: null,
   toast: null,
   oy: 0,
+  hot: [], // buttons that only need their highlight redrawn
+  drawnAt: 0,
 };
 P.c.width = 1024;
 P.c.height = 832;
@@ -472,13 +474,14 @@ function drawCanvasTab() {
       52,
       v.label,
       () => {
-        S.canvasKey = k;
-        if (v.kind === 'mural' && ['canvas', 'paper', 'toned'].includes(S.surfaceKey)) S.surfaceKey = 'brick';
-        if (v.kind !== 'mural' && ['brick', 'concrete'].includes(S.surfaceKey)) S.surfaceKey = 'canvas';
+        let paper = S.surfaceKey;
+        if (v.kind === 'mural' && ['canvas', 'paper', 'toned'].includes(paper)) paper = 'brick';
+        if (v.kind !== 'mural' && ['brick', 'concrete'].includes(paper)) paper = 'canvas';
         if (S.mode === 'sculpt') setMode('paint');
-        createSurface();
-        bringHere();
-        toast('New ' + v.label + ' (' + v.dims + ')' + (v.levels ? ' — scaffolding up!' : ''));
+        newCanvas(k, paper, () => {
+          bringHere();
+          toast('New ' + v.label + ' (' + v.dims + ')' + (v.levels ? ' — scaffolding up!' : ''));
+        });
         SFX.paper();
       },
       { active: S.canvasKey === k, sub: v.dims, font: 19, subFont: 14 },
@@ -494,10 +497,10 @@ function drawCanvasTab() {
       44,
       n,
       () => {
-        S.surfaceKey = k;
-        createSurface();
-        buildStand(surfaceRoot.position.y - (rig.position.y - S.level * LEVEL_H));
-        toast('Fresh ' + n + ' surface');
+        newCanvas(S.canvasKey, k, () => {
+          buildStand(surfaceRoot.position.y - (rig.position.y - S.level * LEVEL_H));
+          toast('Fresh ' + n + ' surface');
+        });
         SFX.paper();
       },
       { active: S.surfaceKey === k, font: 20 },
@@ -1875,7 +1878,64 @@ const TABS = [
   ['comfort', 'Comfort'],
   ['settings', '⚙ Settings'],
 ];
-function drawPanel() {
+// Pointing at another button only changes two small spots, so only those are redrawn and sent to the graphics chip.
+// (Pointing at a paint or clay color also shows its name elsewhere, so those redraw everything.)
+function setHover(id) {
+  if (id === P.hover) return;
+  const changed = [P.hover, id].filter(Boolean);
+  P.hover = id;
+  if (changed.some((x) => /^(sw|my|cl)_/.test(x))) P.dirty = true;
+  else P.hot.push(...changed);
+}
+// Called every frame: redraw what changed, and nothing at all while the menu is hidden.
+function refreshPanel() {
+  if (!P.dirty && !P.hot.length) return;
+  if (!panelMesh.visible || !panelMesh.parent) return;
+  const now = performance.now();
+  if (P.active && now - P.drawnAt < 30) return; // dragging a slider: about 30 times a second is plenty
+  P.drawnAt = now;
+  if (P.dirty) drawPanel();
+  else drawHighlights();
+  P.dirty = false;
+  P.hot.length = 0;
+}
+function drawHighlights() {
+  const spots = [];
+  let tour = false;
+  for (const r of P.regions) {
+    if (!P.hot.includes(r.id)) continue;
+    if (r.y < 0) {
+      tour = true;
+      continue;
+    }
+    const pad = 20,
+      x = Math.max(0, Math.floor(r.x - pad)),
+      y = Math.max(0, Math.floor(r.y - pad));
+    spots.push([
+      x,
+      y,
+      Math.min(1024, Math.ceil(r.x + r.w + pad)) - x,
+      Math.min(832, Math.ceil(r.y + r.h + pad)) - y,
+    ]);
+  }
+  if (!spots.length) {
+    if (tour) drawTour();
+    return;
+  }
+  pc.save();
+  pc.beginPath();
+  for (const s of spots) pc.rect(...s);
+  pc.clip();
+  drawPanel(true);
+  pc.restore();
+  for (const s of spots)
+    if (!uploadRect(panelTex, P.c, ...s)) {
+      panelTex.needsUpdate = true;
+      return;
+    }
+  rebuildMips(panelTex);
+}
+function drawPanel(partly) {
   P.regions.length = 0;
   P.oy = 0;
   pc.fillStyle = '#1b1d23';
@@ -1929,7 +1989,7 @@ function drawPanel() {
     pc.fill();
     label(P.toast.text, 512, 805, 21, '#1b1d23', 'center');
   }
-  panelTex.needsUpdate = true;
+  if (partly !== true) panelTex.needsUpdate = true;
   drawTour();
 }
 function hitRegion(px, py) {
@@ -1942,10 +2002,7 @@ function hitRegion(px, py) {
 function panelHover(px, py) {
   const r = hitRegion(px, py),
     id = r ? r.id : null;
-  if (id !== P.hover) {
-    P.hover = id;
-    P.dirty = true;
-  }
+  setHover(id);
 }
 function panelPress(px, py) {
   const r = hitRegion(px, py);

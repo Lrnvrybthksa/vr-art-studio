@@ -153,8 +153,7 @@ function updateDesktop(dt) {
     panelHover(px, py);
     if (mUI) panelDrag(px, py);
   } else if (P.hover && !mUI) {
-    P.hover = null;
-    P.dirty = true;
+    setHover(null);
   }
   if (S.mode === 'glass') {
     ring.visible = false;

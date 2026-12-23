@@ -21,6 +21,8 @@ const surf = {
   pre: null,
   mipStale: false,
   mipT: 0,
+  strip: null, // next row to send while a big canvas is on its way to the graphics chip
+  preview: null,
 };
 surf.ctx = surf.canvas.getContext('2d', { willReadFrequently: true });
 surf.bctx = surf.base.getContext('2d');
@@ -70,89 +72,75 @@ function growPend(x0, y0, x1, y1) {
   b.x1 = Math.max(b.x1, x1);
   b.y1 = Math.max(b.y1, y1);
 }
+// Canvases bigger than this are sent to the graphics chip a strip per frame, so big murals don't freeze the view.
+const BIG_CANVAS = 2.5e6,
+  STRIP_PX = 1e6;
 function uploadSurface() {
   const tex = surf.tex,
-    props = renderer.properties.get(tex),
     W = surf.pxW,
-    H = surf.pxH;
-  let x0 = 0,
-    y0 = 0,
-    w = W,
-    h = H;
+    H = surf.pxH,
+    big = W * H > BIG_CANVAS;
   if (surf.full) {
     growPend(0, 0, W, H);
     autosaveDirty = true;
     for (const L of surf.layers) L.changed = true;
+    surf.dr = { x0: 0, y0: 0, x1: W, y1: H };
   }
-  if (!surf.full) {
-    const d = surf.dr;
-    if (!d) return;
-    x0 = clamp(Math.floor(d.x0), 0, W);
-    y0 = clamp(Math.floor(d.y0), 0, H);
-    w = clamp(Math.ceil(d.x1), 0, W) - x0;
-    h = clamp(Math.ceil(d.y1), 0, H) - y0;
-    if (w <= 0 || h <= 0) {
-      surf.dr = null;
-      return;
-    }
-  }
-  surf.dr = null;
-  if (surf.protect) {
-    surf.ctx.globalCompositeOperation = 'source-over';
-    surf.ctx.globalAlpha = 1;
-    surf.ctx.drawImage(surf.protect, x0, y0, w, h, x0, y0, w, h);
-  }
-  composite(x0, y0, w, h);
-  if (surf.full || !props.__webglTexture || props.__version !== tex.version || w * h > W * H * 0.5) {
-    tex.needsUpdate = true;
+  const d = surf.dr;
+  if (d) {
+    const x0 = clamp(Math.floor(d.x0), 0, W),
+      y0 = clamp(Math.floor(d.y0), 0, H),
+      w = clamp(Math.ceil(d.x1), 0, W) - x0,
+      h = clamp(Math.ceil(d.y1), 0, H) - y0,
+      most = surf.full || w * h > W * H * 0.5;
+    surf.dr = null;
     surf.full = false;
-    return;
-  }
-  try {
-    const gl = renderer.getContext();
-    renderer.state.bindTexture(gl.TEXTURE_2D, props.__webglTexture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    // WebGL2 uploads just the changed rectangle straight from the canvas (no getImageData copy, nothing for the GC to clean up).
-    // The canvas is flipped first, so the rows to skip are counted from the bottom.
-    if (!surf.slowUpload) {
-      try {
-        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
-        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, H - (y0 + h));
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, H - (y0 + h), w, h, gl.RGBA, gl.UNSIGNED_BYTE, surf.disp);
-      } catch (e) {
-        surf.slowUpload = true;
-      } finally {
-        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    if (w > 0 && h > 0) {
+      if (surf.protect) {
+        surf.ctx.globalCompositeOperation = 'source-over';
+        surf.ctx.globalAlpha = 1;
+        surf.ctx.drawImage(surf.protect, x0, y0, w, h, x0, y0, w, h);
+      }
+      composite(x0, y0, w, h);
+      if (most && big) surf.strip = 0;
+      else if (most || !uploadRect(tex, surf.disp, x0, y0, w, h)) {
+        if (surf.strip == null) tex.needsUpdate = true;
+      } else if (surf.strip == null) {
+        surf.mipStale = true;
+        if (performance.now() - surf.mipT > 250) refreshMips();
       }
     }
-    if (surf.slowUpload)
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        x0,
-        H - (y0 + h),
-        w,
-        h,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        surf.dctx.getImageData(x0, y0, w, h),
-      );
-    surf.mipStale = true;
-    if (performance.now() - surf.mipT > 250) refreshMips();
-  } catch (e) {
-    tex.needsUpdate = true;
   }
+  if (surf.strip != null) uploadStrip();
+}
+function uploadStrip() {
+  const W = surf.pxW,
+    H = surf.pxH,
+    map = surfMat.uniforms.map;
+  // a brand-new canvas: show a small copy of it while the sharp one is on its way
+  if (surf.strip === 0 && !renderer.properties.get(surf.tex).__webglTexture) {
+    reserveTexture(surf.tex);
+    surf.preview = new THREE.CanvasTexture(scaledCopy(surf.disp, 600));
+    surf.preview.colorSpace = THREE.SRGBColorSpace;
+    map.value = surf.preview;
+  }
+  const y = surf.strip,
+    h = Math.min(H - y, Math.ceil(STRIP_PX / W));
+  uploadRect(surf.tex, surf.disp, 0, y, W, h);
+  surf.strip = y + h;
+  if (surf.strip < H) return;
+  surf.strip = null;
+  refreshMips();
+  map.value = surf.tex;
+  dropPreview();
+}
+function dropPreview() {
+  if (surf.preview) surf.preview.dispose();
+  surf.preview = null;
 }
 // Rebuilding mipmaps for a big canvas every frame is costly; up close only the full-res level shows, so refresh the smaller levels ~4x/sec and once when painting pauses.
 function refreshMips() {
-  const props = renderer.properties.get(surf.tex);
-  if (!props.__webglTexture) return;
-  const gl = renderer.getContext();
-  renderer.state.bindTexture(gl.TEXTURE_2D, props.__webglTexture);
-  gl.generateMipmap(gl.TEXTURE_2D);
+  rebuildMips(surf.tex);
   surf.mipStale = false;
   surf.mipT = performance.now();
 }
@@ -251,23 +239,24 @@ const GRAIN = new Float32Array(65536);
     }
 }
 
-function drawBase() {
-  const c = surf.bctx,
-    W = surf.pxW,
-    H = surf.pxH,
-    ppm = surf.ppm,
-    rnd = mulberry32(7);
+// Draws the paper, wood, brick… onto c. It pauses (yield) now and then, so a big one can be spread over many frames.
+function* paperSteps(c, key, W, H, ppm) {
+  const rnd = mulberry32(7);
   c.globalAlpha = 1;
-  const speck = (n, cols, a, sz) => {
+  const speck = function* (n, cols, a, sz) {
     c.globalAlpha = a;
     for (let i = 0; i < n; i++) {
+      if (i % 2000 === 1999) {
+        yield;
+        c.globalAlpha = a;
+      }
       c.fillStyle = cols[i % cols.length];
       const s = sz * (0.5 + rnd());
       c.fillRect(rnd() * W, rnd() * H, s, s);
     }
     c.globalAlpha = 1;
   };
-  switch (S.surfaceKey) {
+  switch (key) {
     case 'canvas': {
       c.fillStyle = '#f3efe6';
       c.fillRect(0, 0, W, H);
@@ -287,12 +276,12 @@ function drawBase() {
     case 'paper':
       c.fillStyle = '#fbf8f1';
       c.fillRect(0, 0, W, H);
-      speck((W * H) / 300, ['#000', '#c9b9a0'], 0.05, 1.5);
+      yield* speck((W * H) / 300, ['#000', '#c9b9a0'], 0.05, 1.5);
       break;
     case 'toned':
       c.fillStyle = '#c9a77a';
       c.fillRect(0, 0, W, H);
-      speck((W * H) / 200, ['#8a6b45', '#e8d2b0'], 0.12, 2);
+      yield* speck((W * H) / 200, ['#8a6b45', '#e8d2b0'], 0.12, 2);
       break;
     case 'wood': {
       c.fillStyle = '#d8b688';
@@ -311,13 +300,13 @@ function drawBase() {
           );
         c.stroke();
       }
-      speck((W * H) / 500, ['#8a6440'], 0.15, 2);
+      yield* speck((W * H) / 500, ['#8a6440'], 0.15, 2);
       break;
     }
     case 'black':
       c.fillStyle = '#18181b';
       c.fillRect(0, 0, W, H);
-      speck((W * H) / 400, ['#333'], 0.3, 1.5);
+      yield* speck((W * H) / 400, ['#333'], 0.3, 1.5);
       break;
     case 'brick': {
       c.fillStyle = '#b8b0a3';
@@ -332,13 +321,13 @@ function drawBase() {
           c.fillStyle = cols[Math.floor(rnd() * cols.length)];
           c.fillRect(x, y, bw, bh);
         }
-      speck((W * H) / 150, ['#000', '#fff'], 0.06, 2);
+      yield* speck((W * H) / 150, ['#000', '#fff'], 0.06, 2);
       break;
     }
     case 'concrete': {
       c.fillStyle = '#a19e98';
       c.fillRect(0, 0, W, H);
-      speck((W * H) / 120, ['#7d7a75', '#c3c0ba'], 0.25, 2);
+      yield* speck((W * H) / 120, ['#7d7a75', '#c3c0ba'], 0.25, 2);
       for (let i = 0; i < 24; i++) {
         const x = rnd() * W,
           y = rnd() * H,
@@ -353,9 +342,12 @@ function drawBase() {
     }
   }
 }
-function createSurface() {
-  const sz = SIZES[S.canvasKey],
-    maxDim = Math.max(sz.w, sz.h);
+function drawBase() {
+  for (const _ of paperSteps(surf.bctx, S.surfaceKey, surf.pxW, surf.pxH, surf.ppm));
+}
+function canvasPixels(key) {
+  const sz = SIZES[key];
+  const maxDim = Math.max(sz.w, sz.h);
   let longPx = Math.round(Math.min(MAXTEX, Math.max(1024, maxDim * 1300)));
   let pxW = sz.w >= sz.h ? longPx : Math.round((longPx * sz.w) / sz.h),
     pxH = sz.h > sz.w ? longPx : Math.round((longPx * sz.h) / sz.w);
@@ -364,6 +356,43 @@ function createSurface() {
     pxW = Math.round(pxW * k);
     pxH = Math.round(pxH * k);
   }
+  return [pxW, pxH];
+}
+// Picking a canvas in the menu. A big one takes a moment to make, so its paper is prepared a little per frame while
+// the old canvas stays up; then the new one appears and done() runs.
+let paperJob = null;
+function newCanvas(canvasKey, surfaceKey, done) {
+  const [W, H] = canvasPixels(canvasKey),
+    swap = (paper) => {
+      S.canvasKey = canvasKey;
+      S.surfaceKey = surfaceKey;
+      createSurface(paper);
+      done();
+    };
+  paperJob = null;
+  if (W * H <= BIG_CANVAS) return swap();
+  const paper = mkCanvas(W, H),
+    steps = paperSteps(paper.getContext('2d'), surfaceKey, W, H, W / SIZES[canvasKey].w);
+  paperJob = { steps, finish: () => swap(paper) };
+  toast('Getting your canvas ready…');
+}
+function paperTick() {
+  const job = paperJob,
+    end = performance.now() + 3;
+  if (!job) return;
+  do {
+    if (job.steps.next().done) {
+      paperJob = null;
+      job.finish();
+      return;
+    }
+  } while (performance.now() < end);
+}
+// paper: an already drawn background to use (from newCanvas)
+function createSurface(paper) {
+  paperJob = null;
+  const sz = SIZES[S.canvasKey],
+    [pxW, pxH] = canvasPixels(S.canvasKey);
   Object.assign(surf, {
     w: sz.w,
     h: sz.h,
@@ -393,11 +422,12 @@ function createSurface() {
   surf.maskTex = new THREE.CanvasTexture(surf.mask);
   surfMat.uniforms.uMask.value = surf.maskTex;
   surfMat.uniforms.uMaskOn.value = 0;
-  drawBase();
+  if (paper) {
+    surf.base = paper;
+    surf.bctx = paper.getContext('2d');
+  } else drawBase();
   surf.ctx.drawImage(surf.base, 0, 0);
   surf.pattern = surf.ctx.createPattern(surf.base, 'no-repeat');
-  surf.blank = mkCanvas(pxW, pxH);
-  surf.blank.getContext('2d').drawImage(surf.base, 0, 0);
   surf.tw = Math.ceil(pxW / 4);
   surf.tooth = new Uint8Array(surf.tw * Math.ceil(pxH / 4));
   initFire();
@@ -408,19 +438,20 @@ function createSurface() {
   surfMat.uniforms.map.value = surf.tex;
   surfMesh.geometry.dispose();
   surfMesh.geometry = new THREE.PlaneGeometry(sz.w, sz.h);
-  composite(0, 0, pxW, pxH);
+  surf.strip = null;
+  dropPreview();
   S.currentId = null;
   S.level = 0;
   rig.position.y = 0;
   PB.drips.length = 0;
-  resetHistory();
+  resetHistory(surf.base);
   drawReference();
   TL.frames = [];
   if (!MP.applying) mpSend({ t: 'cv', k: S.canvasKey, sf: S.surfaceKey });
 }
-function resetHistory() {
-  S.before = scaledCopy(surf.disp, 1200);
-  S.progress = [scaledCopy(surf.disp, 600)];
+function resetHistory(from = surf.disp) {
+  S.before = scaledCopy(from, 1200);
+  S.progress = [scaledCopy(from, 600)];
   S.strokeCount = 0;
 }
 function applyProtect() {
@@ -600,7 +631,7 @@ function clearSurface() {
   surf.ctx.globalAlpha = 1;
   surf.ctx.globalCompositeOperation = 'source-over';
   if (surf.active === 0) {
-    surf.bctx.drawImage(surf.blank, 0, 0);
+    drawBase(); // same paper as before: its texture always comes out identical
     surf.pattern = surf.ctx.createPattern(surf.base, 'no-repeat');
     surf.tooth.fill(0);
     if (F) {

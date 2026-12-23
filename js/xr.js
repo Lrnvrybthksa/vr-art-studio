@@ -287,10 +287,7 @@ function updateXR(dt) {
     } else if (trigDown && uiCapture) panelDrag(px, py);
   } else {
     dot.visible = false;
-    if (P.hover) {
-      P.hover = null;
-      P.dirty = true;
-    }
+    setHover(null);
   }
   if (!trigDown && uiCapture) {
     uiCapture = false;

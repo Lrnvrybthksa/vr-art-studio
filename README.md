@@ -80,6 +80,13 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Welcome tour** on the first visit (replay it from the Comfort tab).
 - **Fixed**: "🔥 Light it" could go out right after lighting.
 
+## v13 — Smoother
+- **Lighter menu**: pointing at a button redraws just that button, and a hidden menu costs nothing.
+- **Cheaper world lighting**: sky and sun light are worked out per corner instead of per pixel; the fire tool's light only costs something while it burns. Looks the same.
+- **Lasso on murals**: a big piece hovers as its own picture while you drag it (about 50 → 10 ms per frame in a desktop test).
+- **New murals**: the paper is prepared a little per frame and sent to the graphics chip in strips, so the view no longer freezes for as long.
+- **Neon City**: signs, puddles and glows are combined and the rain is animated by the graphics chip (45 → 19 draw calls).
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 
@@ -97,6 +104,8 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/export.js` | social exports and the studio photo |
 | `js/panel.js` | the hand menu: drawing each tab and handling clicks |
 | `js/lessons.js` | Learn tab lessons |
+| `js/upload.js` | sending pictures to the graphics chip in small pieces |
+| `js/fastlight.js` | cheaper lighting for the worlds |
 | `js/worlds.js` | the worlds, lighting, and static mesh merging |
 | `js/xr.js` | VR controllers |
 | `js/desktop.js` | mouse/keyboard preview, entering and leaving VR |

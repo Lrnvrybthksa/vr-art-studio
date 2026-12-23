@@ -2,7 +2,7 @@
 // tour.js — The short welcome tour. A card above the menu shows one thing to try at a time and moves on by itself
 // once you've done it. It runs on your first visit, can be skipped, and can be replayed from the Comfort tab.
 
-const TOUR = { step: -1, base: null, doneT: 0 };
+const TOUR = { step: -1, base: null, doneT: 0, look: '' };
 const inHeadset = () => renderer.xr.isPresenting;
 const handsOnly = () => !!ctrls[S.brushHand]?.isHand;
 // Each step: title, what to do, and (optional) how to tell it's done, compared with how things were when it started.
@@ -108,7 +108,13 @@ function drawTour() {
   if (TOUR.step < 0) return;
   const c = tourCtx,
     st = TOUR_STEPS[TOUR.step],
-    last = TOUR.step === TOUR_STEPS.length - 1;
+    last = TOUR.step === TOUR_STEPS.length - 1,
+    buttons = last ? tourButtons.slice(1) : tourButtons;
+  for (const b of buttons) P.regions.push({ ...b, y: b.y + TOUR_Y });
+  // draw the card again only if something on it changed
+  const look = [TOUR.step, !!TOUR.doneT, st.text(), buttons.findIndex((b) => b.id === P.hover)].join();
+  if (look === TOUR.look) return;
+  TOUR.look = look;
   c.fillStyle = '#23262d';
   c.fillRect(0, 0, 1024, 232);
   c.fillStyle = '#f2b544';
@@ -129,8 +135,7 @@ function drawTour() {
     } else line = line ? line + ' ' + w : w;
   }
   c.fillText(line, 24, y);
-  for (const b of tourButtons) {
-    if (last && b.id === 'tour_skip') continue;
+  for (const b of buttons) {
     const main = b.id === 'tour_next';
     c.fillStyle = main
       ? P.hover === b.id
@@ -146,7 +151,6 @@ function drawTour() {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(main && last ? 'Done' : b.text, b.x + b.w / 2, b.y + b.h / 2);
-    P.regions.push({ ...b, y: b.y + TOUR_Y });
   }
   tourTex.needsUpdate = true;
 }

@@ -103,6 +103,7 @@ function newPiece(p) {
 // Let go of the piece: it simply stays where it is, because it is already drawn on the layer.
 function dropPiece() {
   const p = SEL.piece;
+  landPiece(p);
   SEL.piece = null;
   selLine.visible = false;
   if (p) {
@@ -158,12 +159,59 @@ function drawPiece() {
   dirtyRect(x, y, x + w, y + h);
   p.sent = joinBounds(p.sent, { x0: x, y0: y, x1: x + w, y1: y + h });
 }
+// Dragging a big piece: redrawing millions of pixels every frame would stutter. So the piece is taken off the canvas
+// once, hovers as its own picture while you move it, and is drawn into the painting when you let go.
+const FLOAT_PX = 2e5;
+const floater = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  }),
+);
+floater.position.z = 0.002;
+floater.visible = false;
+surfMesh.add(floater);
+function floatPiece(p) {
+  const b = pathBounds(pieceOutline(p));
+  if (p.floating || (b.x1 - b.x0) * (b.y1 - b.y0) < FLOAT_PX) return !!p.floating;
+  p.gone = true;
+  drawPiece();
+  p.gone = false;
+  p.floating = true;
+  const t = new THREE.CanvasTexture(p.img);
+  t.colorSpace = THREE.SRGBColorSpace;
+  floater.material.map = t;
+  floater.material.opacity = surf.layers[surf.active].opacity;
+  floater.material.needsUpdate = true;
+  floater.visible = true;
+  return true;
+}
+function placeFloater(p) {
+  const k = (p.s * p.k * surf.w) / surf.pxW;
+  floater.position.x = (p.x / surf.pxW - 0.5) * surf.w;
+  floater.position.y = (0.5 - p.y / surf.pxH) * surf.h;
+  floater.rotation.z = -p.rot;
+  floater.scale.set(p.img.width * k * (p.flip ? -1 : 1), p.img.height * k, 1);
+  showOutline(pieceOutline(p));
+}
+function landPiece(p) {
+  if (!p || !p.floating) return;
+  p.floating = false;
+  floater.visible = false;
+  floater.material.map.dispose();
+  floater.material.map = null;
+  if (pieceValid()) drawPiece();
+}
 // Every edit goes through here: editPiece(p => p.s = 2)
 function editPiece(change) {
   const p = activePiece();
   if (!p) return false;
   change(p);
-  drawPiece();
+  if (p.floating) placeFloater(p);
+  else drawPiece();
   P.dirty = true;
   return true;
 }
@@ -429,6 +477,7 @@ function touchToolAt(p) {
   } else if (SEL.mode === 'move' && Math.hypot(x - SEL.x, y - SEL.y) > 0.5) {
     SEL.x = x;
     SEL.y = y;
+    if (activePiece()) floatPiece(SEL.piece);
     editPiece((q) => {
       q.x = x + SEL.ox;
       q.y = y + SEL.oy;
@@ -441,7 +490,10 @@ function touchToolEnd() {
   if (SEL.mode === 'draw') {
     if (liftLasso(SEL.lasso)) toast('Selected — drag to move · stick ↕ or the Create tab to resize');
     else selLine.visible = false;
-  } else if (SEL.piece) sharePiece(SEL.piece);
+  } else if (SEL.piece) {
+    landPiece(SEL.piece);
+    sharePiece(SEL.piece);
+  }
   SEL.mode = '';
 }
 function selectTick() {
