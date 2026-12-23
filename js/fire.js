@@ -288,6 +288,7 @@ function drawChar(i, j, ty, amt) {
 }
 function fireStep(h) {
   const { gw, gh, fuel, type, state, t, heat, data } = F;
+  let lit = false;
   let burning = 0,
     sx = 0,
     sy = 0,
@@ -361,7 +362,10 @@ function fireStep(h) {
   for (let j = V0; j <= V1; j++)
     for (let i = U0; i <= U1; i++) {
       const k = j * gw + i;
-      if (state[k] === 3) state[k] = 1;
+      if (state[k] === 3) {
+        state[k] = 1;
+        lit = true;
+      }
     }
   for (let j = V0; j <= V1; j++) {
     const row = (gh - 1 - j) * gw;
@@ -390,7 +394,7 @@ function fireStep(h) {
   N[2] = -1;
   N[3] = -1;
   F.tex.needsUpdate = true;
-  F.active = burning > 0 || maxH > 0.01;
+  F.active = burning > 0 || lit || maxH > 0.01; // a cell lit just now starts burning next step
   if (fireLight.parent === surfaceRoot) {
     fireLight.intensity = Math.min(6, burning * 0.06 + maxH * 0.5);
   }
