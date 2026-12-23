@@ -162,7 +162,11 @@ function buildRoom(k){
     const neonMat=(text,col)=>{const c=mkCanvas(512,160),x=c.getContext('2d');x.font='800 88px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.shadowColor=col;x.shadowBlur=30;x.strokeStyle=col;x.lineWidth=7;x.strokeText(text,256,84);x.shadowBlur=14;x.fillStyle='#ffffff';x.fillText(text,256,84);
       const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:false});};
     const signs=[];[['PAINT','#ff3e9a'],['OPEN 24H','#3ee8ff'],['ART ★','#ffe14a'],['NOODLES','#ff5a3c'],['STUDIO','#b15cff'],['ARCADE','#5aff8a'],['GALLERY','#ff9f3e'],['MURALS','#ff6ad5']].forEach(([t,col],i)=>{const side=i%2?-1:1,m=new THREE.Mesh(new THREE.PlaneGeometry(2.2,0.69),neonMat(t,col));m.position.set(side*3.1,3.6+(i%3)*1.6,2-i*6.5);roomGroup.add(m);signs.push(m);});
-    [['#ff3e9a',3.5,4],['#3ee8ff',-3.5,-2.5],['#b15cff',3.5,-22]].forEach(([c,x,z])=>{const l=new THREE.PointLight(c,6,14,1.5);l.position.set(x,4,z);roomGroup.add(l);});
+    // Neon glow on the wet street: soft additive patches instead of 3 point lights. Real lights cost every lit surface
+    // extra work on every pixel and make all materials recompile when you enter or leave this world.
+    const glowTex=(()=>{const c=mkCanvas(256,256),x=c.getContext('2d'),g=x.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.35,'rgba(255,255,255,.45)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,256,256);const t=new THREE.CanvasTexture(c);return t;})();
+    [['#ff3e9a',3.5,4],['#3ee8ff',-3.5,-2.5],['#b15cff',3.5,-22]].forEach(([c,x,z])=>{const gl=new THREE.Mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshBasicMaterial({map:glowTex,color:c,transparent:true,opacity:.13,blending:THREE.AdditiveBlending,depthWrite:false}));gl.rotation.x=-Math.PI/2;gl.position.set(x,0.015,z);roomGroup.add(gl);
+      const st=new THREE.Mesh(new THREE.PlaneGeometry(2.2,5),new THREE.MeshBasicMaterial({map:glowTex,color:c,transparent:true,opacity:.08,blending:THREE.AdditiveBlending,depthWrite:false}));st.rotation.x=-Math.PI/2;st.position.set(x*0.72,0.02,z+2.5);roomGroup.add(st);});
     for(let i=0;i<12;i++){const pd=new THREE.Mesh(new THREE.CircleGeometry(0.5+Math.random()*0.9,20),basic(['#3a2a6a','#4a2050','#1f3a5a'][i%3],{transparent:true,opacity:.7}));pd.rotation.x=-Math.PI/2;pd.position.set((Math.random()-.5)*6,0.01,4-Math.random()*40);roomGroup.add(pd);}
     for(let z=2;z>-40;z-=10)for(let i=0;i<9;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,6),basic(['#ffd27a','#ff6ad5','#3ee8ff'][i%3]));b.position.set(-4+i,6.2-Math.sin(i/8*Math.PI)*0.6,z);roomGroup.add(b);}
     box(1,2,0.8,lam('#2a2a3a'),3.4,1,-3);box(0.8,1.2,0.02,basic('#3ee8ff'),3.4,1.2,-2.59);
@@ -180,7 +184,9 @@ function buildRoom(k){
       else if(t<0.55){const b=new THREE.Mesh(new THREE.IcosahedronGeometry(0.4+r()*0.4,1),col);b.scale.y=0.6;b.position.set(x,0.2,z);roomGroup.add(b);}
       else if(t<0.75){const f=new THREE.Mesh(new THREE.CircleGeometry(0.6+r()*0.4,16,0,Math.PI),lam(cols[i%cols.length],{side:THREE.DoubleSide}));f.position.set(x,0.02,z);f.rotation.y=r()*TAU;roomGroup.add(f);}
       else{for(let j=0;j<4;j++){const tb=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,0.5+r()*0.8,8,1,true),lam(cols[(i+j)%cols.length],{side:THREE.DoubleSide}));tb.position.set(x+(r()-.5)*0.4,0.4,z+(r()-.5)*0.4);roomGroup.add(tb);}}}
-    const weeds=[],wm=lam('#3f9a5a');for(let i=0;i<70;i++){const h=1.5+r()*2.5,g=new THREE.BoxGeometry(0.06,h,0.02);g.translate(0,h/2,0);const m=new THREE.Mesh(g,wm);const a=r()*TAU,d=3+r()*22;m.position.set(Math.cos(a)*d,0,Math.sin(a)*d);roomGroup.add(m);weeds.push(m);}
+    // 70 swaying weeds drawn as one instanced mesh (one draw call instead of 70)
+    const WN=70,wg=new THREE.BoxGeometry(0.06,1,0.02);wg.translate(0,0.5,0);const weedM=new THREE.InstancedMesh(wg,lam('#3f9a5a'),WN),weeds=[];
+    for(let i=0;i<WN;i++){const h=1.5+r()*2.5,a=r()*TAU,d=3+r()*22;weeds.push([Math.cos(a)*d,Math.sin(a)*d,h]);}weedM.frustumCulled=false;roomGroup.add(weedM);
     const FN=60,fish=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),lam('#ffffff'),FN),fd=[],fc=['#ffb347','#4fc3f7','#ff6f61','#f5d76e','#ba68c8'],tc=new THREE.Color();
     for(let i=0;i<FN;i++){const sch=i%3;fd.push({r:4+sch*3+Math.random()*1.5,h:1.2+sch*1.1+Math.random()*0.6,ph:Math.random()*TAU,sp:(0.25+sch*0.05)*(sch===1?-1:1)});fish.setColorAt(i,tc.set(fc[(i+sch)%5]));}
     fish.instanceColor.needsUpdate=true;roomGroup.add(fish);
@@ -188,7 +194,7 @@ function buildRoom(k){
     const BN=80,bub=new THREE.InstancedMesh(new THREE.SphereGeometry(0.03,6,4),basic('#e8fbff',{transparent:true,opacity:.6}),BN),bd=[];for(let i=0;i<BN;i++)bd.push([(r()-.5)*16,r()*14,(r()-.5)*16,0.6+r()*0.6]);roomGroup.add(bub);
     const surfW=new THREE.Mesh(new THREE.PlaneGeometry(200,200),basic('#7fe0ff',{transparent:true,opacity:.35,side:THREE.DoubleSide,fog:false}));surfW.rotation.x=Math.PI/2;surfW.position.y=14;roomGroup.add(surfW);
     box(0.8,0.5,0.5,lam('#6b4a2b'),-3,0.25,-5);box(0.82,0.12,0.52,lam('#d4a93a'),-3,0.52,-5);
-    dyn(weeds);roomTick=(dt,t)=>{weeds.forEach((m,i)=>{m.rotation.z=Math.sin(t*1.2+i)*0.15;m.rotation.x=Math.cos(t*0.9+i)*0.08;});
+    dyn([weedM]);roomTick=(dt,t)=>{for(let i=0;i<WN;i++){const w=weeds[i];dummy.position.set(w[0],0,w[1]);dummy.rotation.set(Math.cos(t*0.9+i)*0.08,0,Math.sin(t*1.2+i)*0.15);dummy.scale.set(1,w[2],1);dummy.updateMatrix();weedM.setMatrixAt(i,dummy.matrix);}weedM.instanceMatrix.needsUpdate=true;dummy.scale.set(1,1,1);
       for(let i=0;i<FN;i++){const q=fd[i],a=q.ph+t*q.sp;dummy.position.set(Math.cos(a)*q.r,q.h+Math.sin(t+q.ph)*0.3,Math.sin(a)*q.r);dummy.rotation.set(0,q.sp>0?-(a+Math.PI/2):-(a-Math.PI/2),0);dummy.scale.set(0.18,0.07,0.05);dummy.updateMatrix();fish.setMatrixAt(i,dummy.matrix);}fish.instanceMatrix.needsUpdate=true;dummy.scale.set(1,1,1);
       for(let i=0;i<BN;i++){const q=bd[i];q[1]+=dt*q[3];if(q[1]>14)q[1]=0;dummy.position.set(q[0]+Math.sin(t*2+i)*0.05,q[1],q[2]);dummy.rotation.set(0,0,0);dummy.updateMatrix();bub.setMatrixAt(i,dummy.matrix);}bub.instanceMatrix.needsUpdate=true;};
   }

@@ -26,7 +26,7 @@ async function startXR(mode){
     renderer.xr.setFramebufferScaleFactor(S.set.resScale||1);
     const session=await navigator.xr.requestSession(mode,{optionalFeatures:features});
     xrSession=session;session.addEventListener('end',()=>{xrSession=null;});
-    await renderer.xr.setSession(session);renderer.xr.setFoveation(S.set.foveation);applyFrameRate();
+    await renderer.xr.setSession(session);renderer.xr.setFoveation(S.set.foveation);PERF.level=0;PERF.rateBefore=0;perfHold(4000);applyFrameRate();
   }catch(e){xrSession=null;alert('Could not start '+(mode==='immersive-ar'?'AR':'VR')+': '+(e.message||e));}
 }
 setupXRButtons();
@@ -100,9 +100,11 @@ function drawVRTab(){
   label('Hand tracking',24,316,20,'#ece9e2');
   wrap('Put the controllers down: touch the canvas with your index finger to paint (push in for more pressure), point and pinch to click the menu or spray, and pinch with your menu hand in empty space to bring the menu back.',24,344,976,23,16,'#d8d4cb');
   label('Edge detail (foveated rendering)',24,430,20,'#ece9e2');
-  [[0,'Sharpest','full detail everywhere'],[0.5,'Balanced','slightly softer edges'],[1,'Fastest','softest edges, smoothest']].forEach(([v,n,sub],i)=>button('fv_'+i,24+i*330,440,318,56,n,()=>{st.foveation=v;saveSettings();if(inXR)renderer.xr.setFoveation(v);},{active:st.foveation===v,font:19,sub}));
+  [[0,'Sharpest','full detail everywhere'],[0.5,'Balanced','slightly softer edges'],[1,'Fastest','softest edges, smoothest']].forEach(([v,n,sub],i)=>button('fv_'+i,24+i*216,440,208,56,n,()=>{st.foveation=v;saveSettings();if(inXR)perfApply();},{active:st.foveation===v,font:19,sub}));
   label('Render resolution (used next time you enter)',24,532,20,'#ece9e2');
-  [[0.8,'Faster','smoother on big worlds'],[1,'Normal','default'],[1.2,'Sharper','crisper detail, heavier']].forEach(([v,n,sub],i)=>button('rs_'+i,24+i*330,542,318,56,n,()=>{st.resScale=v;saveSettings();if(inXR)toast('Takes effect next time you enter VR');},{active:st.resScale===v,font:19,sub}));
+  [[0.8,'Faster','smoother on big worlds'],[1,'Normal','default'],[1.2,'Sharper','crisper detail, heavier']].forEach(([v,n,sub],i)=>button('rs_'+i,24+i*216,542,208,56,n,()=>{st.resScale=v;saveSettings();if(inXR)toast('Takes effect next time you enter VR');},{active:st.resScale===v,font:19,sub}));
+  button('aq_on',680,440,320,56,'Auto quality: '+(st.autoQ?'ON':'OFF'),()=>{st.autoQ=!st.autoQ;saveSettings();if(!st.autoQ)perfResetQuality();},{active:st.autoQ,font:18,sub:st.autoQ?'softens edges when busy':'keeps your choice',sound:'toggle'});
+  button('pm_on',680,542,320,56,'Performance meter: '+(PERF.show?'ON':'OFF'),()=>{PERF.show=!PERF.show;perfShow();},{active:PERF.show,font:18,sub:'frame time & draw calls',sound:'toggle'});
   label('Autosave',24,636,20,'#ece9e2');
   button('as_on',140,612,300,48,'Autosave: '+(st.autosave?'ON':'OFF'),()=>{st.autosave=!st.autosave;saveSettings();},{active:st.autosave,font:18,sound:'toggle'});
   button('as_now',452,612,200,48,'Save now',()=>{autosaveDirty=true;autosaveNow().then(()=>toast('Autosaved'));},{font:18});

@@ -108,7 +108,18 @@ function applyProtect(){if(!surf.protect)return;surf.ctx.globalCompositeOperatio
 // Undo stores only the part of a layer that each edit changed, so even big murals get dozens of steps.
 // snapshot() copies the active layer into one reusable canvas (surf.pre) and opens a pending step; drawing grows its
 // rectangle (growPend); the next snapshot() or undo() crops just that rectangle out of surf.pre.
-const UNDO_BUDGET=160e6,UNDO_MAX=60;
+const UNDO_BUDGET=160e6,UNDO_MAX=100,UNDO_RAW=4;
+// Older undo steps are squeezed into PNG in the background (lossless, usually 5–20× smaller); the newest UNDO_RAW stay
+// as plain pixels so Undo is instant. When you undo back to a squeezed step, the next one is unpacked ahead of time.
+function undoCompress(){const u=surf.undo;
+  for(let i=0;i<u.length-UNDO_RAW;i++){const e=u[i];
+    if(e.blob){if(e.c){e.c.close?.();e.c=null;surf.undoBytes+=e.zbytes-e.bytes;e.bytes=e.zbytes;}continue;}
+    if(e.zipping||!e.c||e.w*e.h<4096)continue;e.zipping=true;
+    canvasBlob(e.c,'image/png').then(b=>{e.zipping=false;if(!b||!e.c||!surf.undo.includes(e)||surf.undo.length-surf.undo.indexOf(e)<=UNDO_RAW)return;
+      e.blob=b;e.zbytes=b.size+fireBytes(e.fire);e.c=null;surf.undoBytes+=e.zbytes-e.bytes;e.bytes=e.zbytes;},()=>{e.zipping=false;});}}
+function undoUnpack(e){if(e.c||!e.blob)return Promise.resolve();
+  if(!e.dec)e.dec=createImageBitmap(e.blob).then(bm=>{e.dec=null;if(e.c)return;e.c=bm;const raw=e.w*e.h*4+fireBytes(e.fire);if(surf.undo.includes(e)){surf.undoBytes+=raw-e.bytes;}e.bytes=raw;});
+  return e.dec;}
 const fireBytes=f=>f?f.fuel.byteLength+f.type.byteLength+f.state.byteLength:0;
 function snapshot(){applyProtect();commitUndo();const W=surf.pxW,H=surf.pxH;
   if(!surf.pre||surf.pre.width!==W||surf.pre.height!==H){surf.pre=mkCanvas(W,H);surf.prectx=surf.pre.getContext('2d');}
@@ -118,7 +129,8 @@ function commitUndo(){const p=surf.pend;if(!p)return;surf.pend=null;const b=p.sb
   const x=clamp(Math.floor(b.x0),0,W),y=clamp(Math.floor(b.y0),0,H),w=clamp(Math.ceil(b.x1),0,W)-x,h=clamp(Math.ceil(b.y1),0,H)-y;if(w<=0||h<=0)return;
   const c=mkCanvas(w,h);c.getContext('2d').drawImage(surf.pre,x,y,w,h,0,0,w,h);const e={L:p.L,x,y,w,h,c,fire:p.fire,bytes:w*h*4+fireBytes(p.fire)};
   surf.undo.push(e);surf.undoBytes+=e.bytes;
-  while(surf.undo.length>UNDO_MAX||(surf.undoBytes>UNDO_BUDGET&&surf.undo.length>1))surf.undoBytes-=surf.undo.shift().bytes;}
+  while(surf.undo.length>UNDO_MAX||(surf.undoBytes>UNDO_BUDGET&&surf.undo.length>1))surf.undoBytes-=surf.undo.shift().bytes;
+  undoCompress();}
 // Swap a stored rectangle with what's on the layer now; the current pixels become the opposite (redo/undo) step.
 function restore(from,to){PB.drips.length=0;const e=from.pop(),L=surf.layers[e.L]||surf.L0,cur=mkCanvas(e.w,e.h);
   cur.getContext('2d').drawImage(L.canvas,e.x,e.y,e.w,e.h,0,0,e.w,e.h);const fire=fireSnap();
@@ -126,10 +138,17 @@ function restore(from,to){PB.drips.length=0;const e=from.pop(),L=surf.layers[e.L
   const n={L:e.L,x:e.x,y:e.y,w:e.w,h:e.h,c:cur,fire,bytes:e.w*e.h*4+fireBytes(fire)};to.push(n);
   if(from===surf.undo){surf.undoBytes-=e.bytes;}else{surf.undoBytes+=n.bytes;}
   dirtyRect(e.x,e.y,e.x+e.w,e.y+e.h);L.changed=true;surf.protect=makeProtect();}
-function undo(){if(S.mode==='sculpt')return sculptUndo();if(S.mode==='paint'&&S.brush==='air')return airUndo();if(stroke.active)endStroke();commitUndo();if(surf.undo.length){restore(surf.undo,surf.redo);toast('Undo');SFX.undo();}else toast('Nothing to undo');}
+function undo(){if(S.mode==='sculpt')return sculptUndo();if(S.mode==='paint'&&S.brush==='air')return airUndo();if(stroke.active)endStroke();commitUndo();
+  if(!surf.undo.length){toast('Nothing to undo');return;}
+  const top=surf.undo[surf.undo.length-1];
+  // a squeezed step that isn't unpacked yet: unpack, then undo (extra presses meanwhile are queued)
+  if(!top.c){surf.undoWait=(surf.undoWait||0)+1;const u=surf.undo;for(let i=1;i<=Math.min(u.length,surf.undoWait+1);i++)undoUnpack(u[u.length-i]);
+    if(surf.undoWait===1)undoUnpack(top).then(()=>{const n=surf.undoWait;surf.undoWait=0;for(let i=0;i<n;i++)undo();});return;}
+  restore(surf.undo,surf.redo);toast('Undo');SFX.undo();
+  const u=surf.undo;for(let i=1;i<=Math.min(2,u.length);i++)undoUnpack(u[u.length-i]);}
 function redo(){if(surf.pend&&surf.pend.sb)return;if(surf.redo.length){restore(surf.redo,surf.undo);toast('Redo');SFX.redo();}}
 function fixDrawing(){surf.bctx.globalCompositeOperation='source-over';surf.bctx.globalAlpha=1;surf.bctx.drawImage(surf.canvas,0,0);surf.pattern=surf.ctx.createPattern(surf.base,'no-repeat');for(let i=0;i<surf.tooth.length;i++)surf.tooth[i]>>=1;noiseBurst(0.9,'highpass',3000,0.3);toast('Fixed! Erasers now only lift marks made after this.');}
-function clearSurface(){snapshot();surf.protect=null;surf.ctx.globalAlpha=1;surf.ctx.globalCompositeOperation='source-over';if(surf.active===0){surf.bctx.drawImage(surf.blank,0,0);surf.pattern=surf.ctx.createPattern(surf.base,'no-repeat');surf.tooth.fill(0);if(F){F.fuel.fill(0);F.type.fill(0);F.state.fill(0);F.t.fill(0);F.heat.fill(0);F.active=true;}surf.ctx.drawImage(surf.base,0,0);}else surf.ctx.clearRect(0,0,surf.pxW,surf.pxH);surf.full=true;surf.protect=makeProtect();toast(surf.active?'Layer cleared — Undo brings it back':'Cleared — Undo brings it back');SFX.paper();}
+function clearSurface(){snapshot();surf.protect=null;surf.ctx.globalAlpha=1;surf.ctx.globalCompositeOperation='source-over';if(surf.active===0){surf.bctx.drawImage(surf.blank,0,0);surf.pattern=surf.ctx.createPattern(surf.base,'no-repeat');surf.tooth.fill(0);if(F){F.fuel.fill(0);F.type.fill(0);F.state.fill(0);F.t.fill(0);F.heat.fill(0);fireAll();F.active=true;}surf.ctx.drawImage(surf.base,0,0);}else surf.ctx.clearRect(0,0,surf.pxW,surf.pxH);surf.full=true;surf.protect=makeProtect();toast(surf.active?'Layer cleared — Undo brings it back':'Cleared — Undo brings it back');SFX.paper();}
 
 // ================== brushes ==================
 // `stroke` is the stroke being drawn (yours, or a friend's in multiplayer). Mirror painting draws extra copies,

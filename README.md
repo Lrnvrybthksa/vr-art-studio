@@ -57,6 +57,12 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Smoother world changes**: shaders for a new world compile in the background before it appears (no more half-second freeze where the headset supports it), and the debug shader check is off (`?debug` turns it back on).
 - **Smoother glass shaping**: the piece is updated in place instead of rebuilt every frame.
 - **Less memory**: reference photos are kept at most 2048 px (a 12 MP photo: 48 → 12.6 MB), and gallery pictures are freed when you leave the gallery or un-star a piece (up to ~130 MB of GPU memory).
+- **Performance meter** (VR & MR tab): frame rate, frame time, draw calls and missed frames, shown above the menu in the headset.
+- **Auto quality** (VR & MR tab, on by default): when frames run late it softens the edges of the view, then drops to the next lower refresh rate; it goes back to your settings when there's room again.
+- **Works offline**: after the first visit the app is kept on the headset, so it opens without Wi-Fi.
+- **Fewer draw calls**: reef seaweed (58 → 38 draws in the reef) and gallery visitors (17 → 13) are drawn in batches; the neon street's 3 lights became cheap glow patches.
+- **Leaner undo**: older undo steps are squeezed (lossless) in the background, so up to 100 steps fit; fixed merging layers making undo forget all but one step.
+- **Faster fire**: only the area around the flames is simulated (3× faster for a fire in one spot, same result).
 - **Refresh rate** choice in the VR & MR tab (72 / 90 / 120 Hz where the headset allows).
 - **Smoother painting**: changed areas upload straight from the canvas (no per-frame copies for the garbage collector), fire skips cold cells, idle fire particles and gallery visitors cost fewer draw calls.
 
@@ -91,6 +97,8 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/moretabs.js` | the Layers, Social and Glass menu tabs |
 | `js/photos.js` | loading reference photos |
 | `js/autosave.js` | saving the canvas to the device and restoring it on launch |
+| `js/perf.js` | performance meter and automatic quality |
+| `sw.js` | offline support: keeps the app on the device after the first visit |
 | `js/main.js` | startup and the per-frame loop |
 
 **After changing any file in `js/`, bump `VERSION` in `index.html`** so the Quest browser doesn't keep an old cached copy.

@@ -8,7 +8,7 @@ function initFire(){
   if(F&&F.tex)F.tex.dispose();
   const gw=Math.max(32,Math.min(256,Math.round(surf.w*100))),gh=Math.max(16,Math.round(gw*surf.h/surf.w)),n=gw*gh,data=new Uint8Array(n*4);
   const tex=new THREE.DataTexture(data,gw,gh);tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearFilter;tex.needsUpdate=true;
-  F={gw,gh,n,fuel:new Float32Array(n),type:new Uint8Array(n),state:new Uint8Array(n),t:new Float32Array(n),heat:new Float32Array(n),data,tex,active:false,acc:0,burnList:[],whoosh:0,lastX:-1,lastY:-1};
+  F={gw,gh,n,fuel:new Float32Array(n),type:new Uint8Array(n),state:new Uint8Array(n),t:new Float32Array(n),heat:new Float32Array(n),data,tex,active:false,acc:0,burnList:[],whoosh:0,lastX:-1,lastY:-1,box:[0,0,gw-1,gh-1],nb:[gw,gh,-1,-1]};
   surfMat.uniforms.uFire.value=tex;surfMat.uniforms.uFireOn.value=1;
 }
 const cellPx=()=>surf.pxW/F.gw;
@@ -29,10 +29,14 @@ function fuelFrame(x,y,rPx,pr,dt,kind){
       cellsInRadius(cx,cy,rPx*0.8,(k)=>{if(F.state[k]===1)return;F.state[k]=0;F.type[k]=2;F.fuel[k]=1;});}}
   c.globalAlpha=1;stroke.x=x;stroke.y=y;F.lastX=x;F.lastY=y;
 }
-function ignite(k){if(F.state[k]===1||F.state[k]===3)return;F.state[k]=3;const ty=F.type[k];F.t[k]=ty===2?0.2+Math.random()*0.12:0.3+Math.random()*0.35*F.fuel[k]+0.1;F.active=true;
+// Only the area around burning or still-hot cells is simulated each step (F.box). Anything that lights or heats a cell
+// adds it to F.nb, which joins the box at the next step. A full-grid box forces one complete sweep (after undo/clear).
+function fireTouch(k){const b=F.nb,i=k%F.gw,j=(k/F.gw)|0;if(i<b[0])b[0]=i;if(j<b[1])b[1]=j;if(i>b[2])b[2]=i;if(j>b[3])b[3]=j;}
+function fireAll(){if(F){F.box[0]=0;F.box[1]=0;F.box[2]=F.gw-1;F.box[3]=F.gh-1;}}
+function ignite(k){fireTouch(k);if(F.state[k]===1||F.state[k]===3)return;F.state[k]=3;const ty=F.type[k];F.t[k]=ty===2?0.2+Math.random()*0.12:0.3+Math.random()*0.35*F.fuel[k]+0.1;F.active=true;
   if(ty===2&&performance.now()-F.whoosh>1200){F.whoosh=performance.now();noiseBurst(.6,'bandpass',650,.45,.5);}
   if(ty===1&&Math.random()<0.022*F.fuel[k]+0.004){const i=k%F.gw,j=(k/F.gw)|0,cs=cellPx();powderBurst((i+0.5)*cs,(j+0.5)*cs,F.fuel[k]);}}
-function igniteAt(x,y,rPx){let any=false;cellsInRadius(x,y,rPx,(k)=>{if(F.fuel[k]>0.03&&F.state[k]!==2){ignite(k);any=true;}F.heat[k]=Math.max(F.heat[k],0.7);});F.active=true;return any;}
+function igniteAt(x,y,rPx){let any=false;cellsInRadius(x,y,rPx,(k)=>{if(F.fuel[k]>0.03&&F.state[k]!==2){ignite(k);any=true;}F.heat[k]=Math.max(F.heat[k],0.7);fireTouch(k);});F.active=true;return any;}
 function heatAt(x,y,rPx,v){cellsInRadius(x,y,rPx,(k,d)=>{F.heat[k]=Math.max(F.heat[k],v*(1-d*0.5));});F.active=true;}
 function scorchAt(x,y,rPx,a){const c=surf.ctx;c.globalCompositeOperation='multiply';const g=c.createRadialGradient(x,y,0,x,y,rPx);g.addColorStop(0,`rgba(60,35,18,${clamp(a,0,0.35)})`);g.addColorStop(0.6,`rgba(120,75,40,${clamp(a*0.6,0,0.25)})`);g.addColorStop(1,'rgba(200,160,120,0)');c.fillStyle=g;c.fillRect(x-rPx,y-rPx,2*rPx,2*rPx);c.globalCompositeOperation='source-over';markDirty(x,y,rPx+2);}
 function powderBurst(x,y,amt){const c=surf.ctx,cs=cellPx(),n=8+Math.floor(Math.random()*10);c.globalCompositeOperation='multiply';c.lineCap='round';
@@ -49,15 +53,23 @@ function drawChar(i,j,ty,amt){
 }
 function fireStep(h){
   const{gw,gh,fuel,type,state,t,heat,data}=F;let burning=0,sx=0,sy=0,maxH=0;F.burnList.length=0;
-  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const k=j*gw+i;
+  const B=F.box,N=F.nb;if(N[2]>=0){B[0]=Math.min(B[0],N[0]);B[1]=Math.min(B[1],N[1]);B[2]=Math.max(B[2],N[2]);B[3]=Math.max(B[3],N[3]);}
+  N[0]=gw;N[1]=gh;N[2]=-1;N[3]=-1;
+  if(B[2]<0){F.active=false;return;}
+  // next box: every cell still burning or warm after this step (cells lit during the step add themselves via fireTouch)
+  let x0=gw,y0=gh,x1=-1,y1=-1;
+  for(let j=B[1];j<=B[3];j++)for(let i=B[0];i<=B[2];i++){const k=j*gw+i;
     if(state[k]===1){burning++;sx+=i;sy+=j;if(F.burnList.length<200)F.burnList.push(k);heat[k]=1;t[k]-=h;const ty=type[k],R=ty===2?2:1;
       for(let dj=-R;dj<=R;dj++)for(let di=-R;di<=R;di++){if(!di&&!dj)continue;const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=gw||jj>=gh)continue;const q=jj*gw+ii;if(state[q]!==0||fuel[q]<0.03)continue;
         const p=type[q]===2?0.9:(0.5*fuel[q]+0.12)*(Math.abs(di)+Math.abs(dj)>1?0.6:1);if(Math.random()<p*h*30)ignite(q);}
       if(t[k]<=0){state[k]=2;drawChar(i,j,ty,fuel[k]);fuel[k]=0;}}
     else if(heat[k]>0.003)heat[k]*=type[k]===1&&state[k]===2?0.95:0.9;else heat[k]=0;
-    if(heat[k]>maxH)maxH=heat[k];}
-  for(let k=0;k<F.n;k++)if(state[k]===3)state[k]=1;
-  for(let j=0;j<gh;j++){const row=(gh-1-j)*gw;for(let i=0;i<gw;i++){const k=j*gw+i,o=(row+i)*4;if(heat[k]===0){if(data[o]|data[o+1]|data[o+2]){data[o]=data[o+1]=data[o+2]=0;}continue;}const hh=heat[k]*(0.8+Math.random()*0.35);data[o]=Math.min(255,hh*255);data[o+1]=Math.min(255,hh*hh*170);data[o+2]=Math.min(255,hh*hh*hh*60);data[o+3]=255;}}
+    if(heat[k]>maxH)maxH=heat[k];if(state[k]===1||state[k]===3||heat[k]>0){if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j;}}
+  // area to finish: this step's box plus newly lit cells
+  const U0=Math.min(B[0],N[0]),V0=Math.min(B[1],N[1]),U1=Math.max(B[2],N[2]),V1=Math.max(B[3],N[3]);
+  for(let j=V0;j<=V1;j++)for(let i=U0;i<=U1;i++){const k=j*gw+i;if(state[k]===3)state[k]=1;}
+  for(let j=V0;j<=V1;j++){const row=(gh-1-j)*gw;for(let i=U0;i<=U1;i++){const k=j*gw+i,o=(row+i)*4;if(heat[k]===0){if(data[o]|data[o+1]|data[o+2]){data[o]=data[o+1]=data[o+2]=0;}continue;}const hh=heat[k]*(0.8+Math.random()*0.35);data[o]=Math.min(255,hh*255);data[o+1]=Math.min(255,hh*hh*170);data[o+2]=Math.min(255,hh*hh*hh*60);data[o+3]=255;}}
+  B[0]=Math.min(x0,N[0]);B[1]=Math.min(y0,N[1]);B[2]=Math.max(x1,N[2]);B[3]=Math.max(y1,N[3]);N[0]=gw;N[1]=gh;N[2]=-1;N[3]=-1;
   F.tex.needsUpdate=true;F.active=burning>0||maxH>0.01;
   if(fireLight.parent===surfaceRoot){fireLight.intensity=Math.min(6,burning*0.06+maxH*0.5);}if(burning&&fireLight.parent===surfaceRoot){fireLight.position.set((sx/burning+0.5)/gw*surf.w-surf.w/2,surf.h/2-(sy/burning+0.5)/gh*surf.h,0.25);}
   if(burning&&Math.random()<Math.min(0.9,burning/30))noiseBurst(.02+Math.random()*0.03,'bandpass',1500+Math.random()*2500,.05+Math.min(.15,burning/400));
@@ -67,7 +79,7 @@ function fireStep(h){
 }
 function fireTick(dt){if(!F||!F.active)return;F.acc+=dt;let n=0;while(F.acc>=1/30&&n<3){fireStep(1/30);F.acc-=1/30;n++;}}
 function fireSnap(){return F?{fuel:F.fuel.slice(),type:F.type.slice(),state:F.state.slice(),gw:F.gw}:null;}
-function fireRestore(s){if(!F)return;if(s&&s.gw===F.gw&&s.fuel.length===F.n){F.fuel.set(s.fuel);F.type.set(s.type);F.state.set(s.state);for(let k=0;k<F.n;k++)if(F.state[k]===1||F.state[k]===3)F.state[k]=2;}F.t.fill(0);F.heat.fill(0);F.active=true;}
+function fireRestore(s){if(!F)return;if(s&&s.gw===F.gw&&s.fuel.length===F.n){F.fuel.set(s.fuel);F.type.set(s.type);F.state.set(s.state);for(let k=0;k<F.n;k++)if(F.state[k]===1||F.state[k]===3)F.state[k]=2;}F.t.fill(0);F.heat.fill(0);fireAll();F.active=true;}
 // ---- particles ----
 const spriteTex=(()=>{const c=mkCanvas(64,64),x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.4,'rgba(255,255,255,0.6)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);const t=new THREE.CanvasTexture(c);return t;})();
 function makePS(n,size,additive,opacity,kind){const g=new THREE.BufferGeometry(),pos=new Float32Array(n*3).fill(-999),col=new Float32Array(n*3);g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));

@@ -4,7 +4,7 @@
 // ================== layers ==================
 function makeLayer(){const c=mkCanvas(surf.pxW,surf.pxH);return{canvas:c,ctx:c.getContext('2d',{willReadFrequently:true}),visible:true,opacity:1};}
 function setLayer(i){if(stroke.active)endStroke();applyProtect();while(surf.layers.length<=i)surf.layers.push(makeLayer());surf.active=i;const L=surf.layers[i];surf.canvas=L.canvas;surf.ctx=L.ctx;surf.protect=makeProtect();toast('Painting on Layer '+(i+1)+(i?'':' (base)'));P.dirty=true;}
-function mergeDown(){const i=surf.active;if(i===0){toast('This is the base layer — nothing below it');return;}const A=surf.layers[i],B=surf.layers[i-1];B.ctx.globalCompositeOperation='source-over';B.ctx.globalAlpha=A.opacity;B.ctx.drawImage(A.canvas,0,0);B.ctx.globalAlpha=1;A.ctx.clearRect(0,0,surf.pxW,surf.pxH);A.opacity=1;surf.undo=[];surf.redo=[];setLayer(i-1);surf.full=true;toast('Merged down (undo history reset)');}
+function mergeDown(){const i=surf.active;if(i===0){toast('This is the base layer — nothing below it');return;}const A=surf.layers[i],B=surf.layers[i-1];B.ctx.globalCompositeOperation='source-over';B.ctx.globalAlpha=A.opacity;B.ctx.drawImage(A.canvas,0,0);B.ctx.globalAlpha=1;A.ctx.clearRect(0,0,surf.pxW,surf.pxH);A.opacity=1;surf.undo=[];surf.redo=[];surf.undoBytes=0;setLayer(i-1);surf.full=true;toast('Merged down (undo history reset)');}
 
 // ================== tape & stencils ==================
 const tapeLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:'#3d8fe0'}));tapeLine.visible=false;surfMesh.add(tapeLine);

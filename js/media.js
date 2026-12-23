@@ -65,7 +65,7 @@ let roomWarm=0;
 function warmRoom(){const id=++roomWarm;if(!renderer.extensions.has('KHR_parallel_shader_compile')||MR.pass)return;
   roomGroup.visible=false;const show=()=>{if(id===roomWarm&&!MR.pass)roomGroup.visible=true;};
   renderer.compileAsync(roomGroup,camera,scene).then(show,show);setTimeout(show,1500);}
-function gotoRoom(k){if(S.room===k)return;buildRoom(k);warmRoom();rig.position.set(0,0,0);rig.rotation.set(0,0,0);S.level=0;
+function gotoRoom(k){if(S.room===k)return;buildRoom(k);warmRoom();perfHold();rig.position.set(0,0,0);rig.rotation.set(0,0,0);S.level=0;
   setTimeout(()=>{bringHere();if(S.mode==='sculpt')placeClay();if(screenRoot.visible&&S.scr.pos!=='theater')placeScreen();applyHide();},50);toast('Welcome to '+((ROOMS.find(r=>r[0]===k)||[0,k])[1]));}
 function afterRoom(k){
   if(S.theater){S.scr.pos='theater';S.scr.width=S.theater.w;S.scr.curved=!!S.theater.curved;screenRoot.visible=true;ensureScreenTex();rebuildScreen();placeScreen();V.placed=true;S.scr.hideCanvas=true;}
