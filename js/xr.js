@@ -39,8 +39,9 @@ function moveRig(ax,ay,dt){camera.getWorldDirection(tA);tA.y=0;tA.normalize();tB
 function snapTurn(a){camera.getWorldPosition(tA);rig.position.sub(tA).applyAxisAngle(UP,a).add(tA);rig.rotateY(a);}
 function showRing(lx,ly,rM){ring.position.set(lx,ly,0.002);ring.scale.setScalar(Math.max(0.002,rM));ring.visible=true;}
 function strokeAngle(o){tA.set(1,0,0).transformDirection(o.matrixWorld);surfMesh.getWorldQuaternion(tQ);tA.applyQuaternion(tQ.invert());return Math.atan2(-tA.y,tA.x);}
+const tipL=new THREE.Vector3();
 function contactInfo(ctrl){
-  const o=tipObj(ctrl);getTip(ctrl,tipW);const L=surfMesh.worldToLocal(tipW.clone());
+  const o=tipObj(ctrl);getTip(ctrl,tipW);const L=surfMesh.worldToLocal(tipL.copy(tipW));
   const inB=Math.abs(L.x)<=surf.w/2+0.01&&Math.abs(L.y)<=surf.h/2+0.01,near=inB&&L.z<0.15&&L.z>-0.1;
   if(near)showRing(L.x,L.y,S.sizeM*0.5*(0.35+0.65*clamp((0.012-L.z)/0.035,0.15,1)));else ring.visible=false;
   const out={near,inB,u:clamp(L.x/surf.w+0.5),v:clamp(L.y/surf.h+0.5),touch:false};

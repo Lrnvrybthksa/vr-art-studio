@@ -9,10 +9,11 @@ async function autosaveNow(){
   if(!AUTO.ready||!S.set.autosave||AUTO.saving||!autosaveDirty||!DB.db)return;
   AUTO.saving=true;autosaveDirty=false;
   try{
-    const layers=[];for(const L of surf.layers)layers.push({png:await canvasBlob(L.canvas,'image/png'),visible:L.visible,opacity:L.opacity});
+    // only layers painted since the last save are encoded again; the others reuse their last image
+    const layers=[];for(const L of surf.layers){if(L.changed!==false||!L.saved){L.changed=false;L.saved=await canvasBlob(L.canvas,'image/png');}layers.push({png:L.saved,visible:L.visible,opacity:L.opacity});}
     const rec={id:'current',time:Date.now(),canvasKey:S.canvasKey,surfaceKey:S.surfaceKey,frame:S.frame,mat:S.mat,matW:S.matW,currentId:S.currentId,layers,active:surf.active};
     await DB.req('autosave','readwrite',s=>s.put(rec));AUTO.savedAt=rec.time;
-  }catch(e){autosaveDirty=true;}
+  }catch(e){autosaveDirty=true;for(const L of surf.layers)L.changed=true;}
   AUTO.saving=false;AUTO.last=performance.now();
 }
 function autosaveTick(){if(autosaveDirty&&!stroke.active&&performance.now()-AUTO.last>AUTO.interval)autosaveNow();}

@@ -23,7 +23,21 @@ function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);
 const store={get(k,d){try{const v=localStorage.getItem('openstudio_'+k);return v?JSON.parse(v):d;}catch(e){return d;}},set(k,v){try{localStorage.setItem('openstudio_'+k,JSON.stringify(v));return true;}catch(e){return false;}}};
 const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 function scaledCopy(src,maxSide){const s=Math.min(1,maxSide/Math.max(src.width,src.height));const c=mkCanvas(Math.max(1,Math.round(src.width*s)),Math.max(1,Math.round(src.height*s)));c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c;}
-const canvasBlob=(c,type='image/png',q)=>new Promise(r=>c.toBlob(r,type,q));
+// Turns a canvas into an image file (PNG/JPEG). Big canvases are encoded on a background thread (Web Worker),
+// because encoding a mural on the main thread freezes the headset view for a moment. Falls back to toBlob.
+const canvasBlobMain=(c,type='image/png',q)=>new Promise(r=>c.toBlob(r,type,q));
+const ENC={w:null,id:0,jobs:new Map(),broken:typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||!OffscreenCanvas.prototype.convertToBlob};
+function encWorker(){if(ENC.w)return ENC.w;
+  const src=`onmessage=async e=>{const {id,bm,type,q}=e.data;try{const oc=new OffscreenCanvas(bm.width,bm.height);oc.getContext('2d').drawImage(bm,0,0);bm.close();postMessage({id,blob:await oc.convertToBlob({type,quality:q})});}catch(err){postMessage({id,err:String(err)});}};`;
+  ENC.w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  ENC.w.onmessage=e=>{const j=ENC.jobs.get(e.data.id);if(!j)return;ENC.jobs.delete(e.data.id);if(e.data.blob)j.res(e.data.blob);else{ENC.broken=true;canvasBlobMain(j.c,j.type,j.q).then(j.res);}};
+  ENC.w.onerror=()=>{ENC.broken=true;for(const j of ENC.jobs.values())canvasBlobMain(j.c,j.type,j.q).then(j.res);ENC.jobs.clear();};
+  return ENC.w;}
+async function canvasBlob(c,type='image/png',q){
+  if(ENC.broken||c.width*c.height<1e6)return canvasBlobMain(c,type,q);
+  try{const bm=await createImageBitmap(c),id=++ENC.id;return await new Promise(res=>{ENC.jobs.set(id,{res,c,type,q});encWorker().postMessage({id,bm,type,q},[bm]);});}
+  catch(e){ENC.broken=true;return canvasBlobMain(c,type,q);}
+}
 function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);}
 
 // ================== data ==================
@@ -61,7 +75,7 @@ const CHAR={vine:{label:'Vine',sub:'soft, light, erasable',color:'#2a2724',alpha
 const TOOTH_SCALE={smooth:0.7,medium:1.3,rough:2.4};
 const FRAMES={none:{label:'No frame'},black:{label:'Gallery Black',w:.035,d:.03,col:'#151515'},oak:{label:'Natural Oak',w:.045,d:.03,col:'#b88a55',wood:true},walnut:{label:'Walnut',w:.05,d:.035,col:'#5a3a24',wood:true},gold:{label:'Ornate Gold',w:.09,d:.05,col:'#c9a24a',metal:true,ornate:true},silver:{label:'Brushed Silver',w:.04,d:.03,col:'#c4c8cc',metal:true},white:{label:'White Modern',w:.03,d:.03,col:'#f2f2ee'},float:{label:'Floater',w:.015,d:.045,col:'#222222',floater:true},barn:{label:'Rustic Barn',w:.07,d:.03,col:'#7d6a58',wood:true,rough:true}};
 const MATS={none:null,white:'#f5f3ee',cream:'#efe6d2',black:'#1a1a1a',gray:'#8d8a85'};
-const DEFAULT_SET={sfx:0.7,amb:0.45,speed:1.8,snap:30,haptics:true,panelScale:1,upright:false,autoProgress:true,light:'room',litCanvas:false,lamp:false,exportFrame:true,photoDownload:true,autosave:true,foveation:1,resScale:1,realGlass:false};
+const DEFAULT_SET={sfx:0.7,amb:0.45,speed:1.8,snap:30,haptics:true,panelScale:1,upright:false,autoProgress:true,light:'room',litCanvas:false,lamp:false,exportFrame:true,photoDownload:true,autosave:true,foveation:1,resScale:1,realGlass:false,fps:0};
 let autosaveDirty=false; // set whenever the canvas changes; autosave.js saves it a little later
 const S={
   brush:'round',sizeM:0.02,flow:0.9,color:'#23379a',h:0,s:0,v:0,laser:false,brushHand:'right',

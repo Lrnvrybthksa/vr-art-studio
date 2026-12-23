@@ -59,7 +59,7 @@ function fireStep(h){
   for(let k=0;k<F.n;k++)if(state[k]===3)state[k]=1;
   for(let j=0;j<gh;j++){const row=(gh-1-j)*gw;for(let i=0;i<gw;i++){const k=j*gw+i,o=(row+i)*4;if(heat[k]===0){if(data[o]|data[o+1]|data[o+2]){data[o]=data[o+1]=data[o+2]=0;}continue;}const hh=heat[k]*(0.8+Math.random()*0.35);data[o]=Math.min(255,hh*255);data[o+1]=Math.min(255,hh*hh*170);data[o+2]=Math.min(255,hh*hh*hh*60);data[o+3]=255;}}
   F.tex.needsUpdate=true;F.active=burning>0||maxH>0.01;
-  fireLight.intensity=Math.min(6,burning*0.06+maxH*0.5);if(burning){fireLight.position.set((sx/burning+0.5)/gw*surf.w-surf.w/2,surf.h/2-(sy/burning+0.5)/gh*surf.h,0.25);}
+  if(fireLight.parent===surfaceRoot){fireLight.intensity=Math.min(6,burning*0.06+maxH*0.5);}if(burning&&fireLight.parent===surfaceRoot){fireLight.position.set((sx/burning+0.5)/gw*surf.w-surf.w/2,surf.h/2-(sy/burning+0.5)/gh*surf.h,0.25);}
   if(burning&&Math.random()<Math.min(0.9,burning/30))noiseBurst(.02+Math.random()*0.03,'bandpass',1500+Math.random()*2500,.05+Math.min(.15,burning/400));
   if(burning){for(let s=0;s<Math.min(6,1+burning/40);s++){const k=F.burnList[(Math.random()*F.burnList.length)|0];if(k===undefined)break;const cs=cellPx();uvToWorld((k%gw+0.5)*cs,(((k/gw)|0)+0.5)*cs,tV);
     emit(FLAMEP,tV,(Math.random()-.5)*0.2,0.6+Math.random()*0.6,(Math.random()-.5)*0.2,0.25+Math.random()*0.25);if(Math.random()<0.35)emit(SMOKE,tV,(Math.random()-.5)*0.2,0.5,(Math.random()-.5)*0.2,2.5);if(Math.random()<0.25)emit(SPARK,tV,(Math.random()-.5)*1.5,1+Math.random()*1.5,(Math.random()-.5)*1.5,0.5);}}

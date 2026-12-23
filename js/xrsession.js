@@ -26,10 +26,16 @@ async function startXR(mode){
     renderer.xr.setFramebufferScaleFactor(S.set.resScale||1);
     const session=await navigator.xr.requestSession(mode,{optionalFeatures:features});
     xrSession=session;session.addEventListener('end',()=>{xrSession=null;});
-    await renderer.xr.setSession(session);renderer.xr.setFoveation(S.set.foveation);
+    await renderer.xr.setSession(session);renderer.xr.setFoveation(S.set.foveation);applyFrameRate();
   }catch(e){xrSession=null;alert('Could not start '+(mode==='immersive-ar'?'AR':'VR')+': '+(e.message||e));}
 }
 setupXRButtons();
+
+// ---------- refresh rate ----------
+// Quest can show 72, 90 or 120 frames a second. Higher is smoother but leaves less time to draw each frame.
+const xrRates=()=>{const s=renderer.xr.getSession();return s&&s.supportedFrameRates?[...s.supportedFrameRates].filter(r=>r>=60).sort((a,b)=>a-b):[];};
+function applyFrameRate(){const s=renderer.xr.getSession(),want=S.set.fps;if(!s||!want||!s.updateTargetFrameRate)return;
+  const rates=xrRates();if(!rates.length)return;const r=rates.reduce((a,b)=>Math.abs(b-want)<Math.abs(a-want)?b:a);s.updateTargetFrameRate(r).catch(()=>{});}
 
 // ---------- passthrough ----------
 // In an AR session the headset shows the camera feed wherever nothing is drawn,
@@ -101,5 +107,10 @@ function drawVRTab(){
   button('as_on',140,612,300,48,'Autosave: '+(st.autosave?'ON':'OFF'),()=>{st.autosave=!st.autosave;saveSettings();},{active:st.autosave,font:18,sound:'toggle'});
   button('as_now',452,612,200,48,'Save now',()=>{autosaveDirty=true;autosaveNow().then(()=>toast('Autosaved'));},{font:18});
   label('Last autosave: '+autosaveAgo(),670,644,17,'#a9a59c');
-  label('Your canvas (all layers) comes back automatically next time you open the app.',24,690,15,'#a9a59c');
+  label('Your canvas (all layers) comes back automatically next time you open the app.',24,682,15,'#a9a59c');
+  const s=renderer.xr.getSession(),rates=xrRates(),cur=s&&s.frameRate;
+  label('Refresh rate',24,734,20,'#ece9e2');
+  if(!inXR)label('Choose in the headset (Quest: 72 / 90 / 120 Hz)',180,734,16,'#a9a59c');
+  else if(!rates.length)label('This headset doesn\'t let pages change it',180,734,16,'#a9a59c');
+  else [0,...rates].forEach((r,i)=>button('fps_'+r,180+i*150,708,142,44,r?r+' Hz':'Default',()=>{S.set.fps=r;saveSettings();if(r)applyFrameRate();else toast('Default rate next time you enter VR');},{active:(S.set.fps||0)===r,font:17,sub:r&&Math.round(cur)===r?'now':undefined}));
 }

@@ -12,7 +12,9 @@ scene.add(GL.root);GL.root.visible=false;
   const mouth=new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.016,0.05,10),lam('#c9a24a'));mouth.rotation.z=Math.PI/2;mouth.position.set(-1.2,1.05,0);GL.root.add(mouth);
   const fur=new THREE.Mesh(new THREE.BoxGeometry(0.8,1.2,0.8),lam('#3a3a40'));fur.position.set(1.0,0.6,-0.9);GL.root.add(fur);
   const hole=new THREE.Mesh(new THREE.CircleGeometry(0.2,24),basic('#ff8a2a'));hole.position.set(1.0,0.85,-0.49);GL.root.add(hole);
-  GL.furLight=new THREE.PointLight('#ff7a2a',2.5,4,1.6);GL.furLight.position.set(1.0,0.9,-0.3);GL.root.add(GL.furLight);
+  // The glory hole borrows the canvas fire light (same color) instead of adding a light: changing the number of lights
+  // makes three.js recompile every material in view, a visible freeze in the headset.
+  GL.furSpot=new THREE.Object3D();GL.furSpot.position.set(1.0,0.9,-0.3);GL.root.add(GL.furSpot);
   const shelf=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.04,0.35),wood);shelf.position.set(-1.6,1.0,-0.6);GL.root.add(shelf);
   GL.spinner.position.set(0,1.05,0);GL.root.add(GL.spinner);}
 function atPos(o,x,y,z){o.position.set(x,y,z);return o;}
@@ -57,7 +59,7 @@ function glassApply(worldP,dt,anywhere){
 }
 function glassTick(dt){if(!GL.mesh||!GL.root.visible)return;if(GL.spin)GL.spinner.rotation.x+=dt*2.2;
   if(!GL.cooled){GL.heat=Math.max(0,GL.heat-dt*0.03);hotMat.emissiveIntensity=Math.pow(GL.heat,1.4)*1.8;hotMat.color.set(GL.color).lerp(new THREE.Color('#ffb060'),Math.min(1,GL.heat*1.2));if(S.tab==='glass'&&Math.random()<0.1)P.dirty=true;}
-  GL.furLight.intensity=2.2+Math.sin(performance.now()*0.013)*0.4;}
+  if(fireLight.parent!==GL.furSpot){GL.furSpot.add(fireLight);fireLight.position.set(0,0,0);}fireLight.intensity=2.2+Math.sin(performance.now()*0.013)*0.4;}
 function glassReheat(){if(GL.cooled){toast('Already finished — start a New gather');return;}GL.heat=1;noiseBurst(1.2,'lowpass',500,.4);blip(90,.8,'sawtooth',.06,60);toast('Reheated in the glory hole 🔥');}
 function glassFinish(){if(!GL.mesh||GL.cooled)return;GL.cooled=true;GL.heat=0;const m=glassMat(GL.color+(GL.swirl?'s':'')).clone();m.userData.keep=false;m.color.set(GL.color);if(GL.swirl){m.map=swirlTex(GL.color);m.color.set('#ffffff');}GL.mesh.material=m;
   [1046,1318,1568].forEach((f,i)=>setTimeout(()=>blip(f,.5,'sine',.08),i*120));toast('Annealed and cooled — real glass now ✨');P.dirty=true;}

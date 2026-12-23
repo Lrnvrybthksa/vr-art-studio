@@ -6,13 +6,13 @@ const surf={canvas:document.createElement('canvas'),base:document.createElement(
 surf.ctx=surf.canvas.getContext('2d',{willReadFrequently:true});surf.bctx=surf.base.getContext('2d');
 surf.L0={canvas:surf.canvas,ctx:surf.ctx,visible:true,opacity:1};surf.layers=[surf.L0];surf.active=0;surf.disp=document.createElement('canvas');surf.dctx=surf.disp.getContext('2d',{willReadFrequently:true});surf.mask=document.createElement('canvas');surf.mctx=surf.mask.getContext('2d');surf.maskHas=false;surf.protect=null;surf.maskTex=null;
 function composite(x0,y0,w,h){const d=surf.dctx;d.globalCompositeOperation='source-over';d.globalAlpha=1;d.clearRect(x0,y0,w,h);for(const L of surf.layers){if(!L.visible)continue;d.globalAlpha=L.opacity;d.drawImage(L.canvas,x0,y0,w,h,x0,y0,w,h);}d.globalAlpha=1;}
-function dirtyRect(x0,y0,x1,y1){const d=surf.dr||(surf.dr={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});d.x0=Math.min(d.x0,x0);d.y0=Math.min(d.y0,y0);d.x1=Math.max(d.x1,x1);d.y1=Math.max(d.y1,y1);growPend(x0,y0,x1,y1);autosaveDirty=true;}
+function dirtyRect(x0,y0,x1,y1){const d=surf.dr||(surf.dr={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});d.x0=Math.min(d.x0,x0);d.y0=Math.min(d.y0,y0);d.x1=Math.max(d.x1,x1);d.y1=Math.max(d.y1,y1);growPend(x0,y0,x1,y1);autosaveDirty=true;const AL=surf.layers[surf.active];if(AL)AL.changed=true;}
 function markDirty(x,y,r){dirtyRect(x-r,y-r,x+r,y+r);}
 // The open undo step remembers the rectangle that changed since snapshot().
 function growPend(x0,y0,x1,y1){const p=surf.pend;if(!p)return;const b=p.sb||(p.sb={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9});b.x0=Math.min(b.x0,x0);b.y0=Math.min(b.y0,y0);b.x1=Math.max(b.x1,x1);b.y1=Math.max(b.y1,y1);}
 function uploadSurface(){
   const tex=surf.tex,props=renderer.properties.get(tex),W=surf.pxW,H=surf.pxH;let x0=0,y0=0,w=W,h=H;
-  if(surf.full){growPend(0,0,W,H);autosaveDirty=true;}
+  if(surf.full){growPend(0,0,W,H);autosaveDirty=true;for(const L of surf.layers)L.changed=true;}
   if(!surf.full){const d=surf.dr;if(!d)return;x0=clamp(Math.floor(d.x0),0,W);y0=clamp(Math.floor(d.y0),0,H);w=clamp(Math.ceil(d.x1),0,W)-x0;h=clamp(Math.ceil(d.y1),0,H)-y0;if(w<=0||h<=0){surf.dr=null;return;}}
   surf.dr=null;
   if(surf.protect){surf.ctx.globalCompositeOperation='source-over';surf.ctx.globalAlpha=1;surf.ctx.drawImage(surf.protect,x0,y0,w,h,x0,y0,w,h);}
@@ -125,7 +125,7 @@ function restore(from,to){PB.drips.length=0;const e=from.pop(),L=surf.layers[e.L
   L.ctx.globalCompositeOperation='source-over';L.ctx.globalAlpha=1;L.ctx.clearRect(e.x,e.y,e.w,e.h);L.ctx.drawImage(e.c,e.x,e.y);fireRestore(e.fire);
   const n={L:e.L,x:e.x,y:e.y,w:e.w,h:e.h,c:cur,fire,bytes:e.w*e.h*4+fireBytes(fire)};to.push(n);
   if(from===surf.undo){surf.undoBytes-=e.bytes;}else{surf.undoBytes+=n.bytes;}
-  dirtyRect(e.x,e.y,e.x+e.w,e.y+e.h);surf.protect=makeProtect();}
+  dirtyRect(e.x,e.y,e.x+e.w,e.y+e.h);L.changed=true;surf.protect=makeProtect();}
 function undo(){if(S.mode==='sculpt')return sculptUndo();if(S.mode==='paint'&&S.brush==='air')return airUndo();if(stroke.active)endStroke();commitUndo();if(surf.undo.length){restore(surf.undo,surf.redo);toast('Undo');SFX.undo();}else toast('Nothing to undo');}
 function redo(){if(surf.pend&&surf.pend.sb)return;if(surf.redo.length){restore(surf.redo,surf.undo);toast('Redo');SFX.redo();}}
 function fixDrawing(){surf.bctx.globalCompositeOperation='source-over';surf.bctx.globalAlpha=1;surf.bctx.drawImage(surf.canvas,0,0);surf.pattern=surf.ctx.createPattern(surf.base,'no-repeat');for(let i=0;i<surf.tooth.length;i++)surf.tooth[i]>>=1;noiseBurst(0.9,'highpass',3000,0.3);toast('Fixed! Erasers now only lift marks made after this.');}

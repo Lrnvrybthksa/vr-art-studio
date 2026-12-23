@@ -50,6 +50,11 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **VR & MR tab**: passthrough toggle, edge detail (foveated rendering), render resolution, autosave.
 - **Faster**: GPU memory no longer grows when switching worlds, far fewer draw calls in busy worlds (e.g. Italy 135 → 23), three.js r188.
 - **Faster glass**: glass is see-through with a shine instead of real refraction, which made the whole scene render twice per eye. Turn on **Realistic refraction** in the Glass tab for the old look.
+- **No autosave stutter**: images are encoded on a background thread, and only layers you painted are saved again.
+- **Faster sculpting**: only the clay around the brush is relit each frame (was the whole lump, ~9,000 points).
+- **Air painting scales**: older air strokes are packed into a few shared meshes (100 strokes: 146 → 42 draw calls); the last 20 can still be undone one by one.
+- **No freeze entering glass mode**: the furnace reuses the fire light instead of adding a new one (which recompiled every material).
+- **Refresh rate** choice in the VR & MR tab (72 / 90 / 120 Hz where the headset allows).
 - **Smoother painting**: changed areas upload straight from the canvas (no per-frame copies for the garbage collector), fire skips cold cells, idle fire particles and gallery visitors cost fewer draw calls.
 
 ## Code layout
