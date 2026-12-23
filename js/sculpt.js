@@ -16,7 +16,53 @@ disc.position.y = 0.0125;
 turntable.add(disc);
 const clay = { mesh: null, geo: null, pos: null, nbr: null };
 const sculpt = { active: false, grab: null, undo: [], placed: false };
-const clayMat = new THREE.MeshStandardMaterial({ color: S.clayColor, roughness: 0.82, metalness: 0 });
+// The color lives on every point of the clay (white material × point color), so the brush can paint it.
+const clayMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+// clay.paint holds 4 numbers per point: the paint's red, green, blue, and how much of it covers the clay (0 to 1).
+const clayBase = new THREE.Color();
+function clayTintPoint(i) {
+  const c = clay.color.array,
+    p = clay.paint,
+    j = i * 3,
+    a = p[i * 4 + 3];
+  c[j] = clayBase.r + (p[i * 4] - clayBase.r) * a;
+  c[j + 1] = clayBase.g + (p[i * 4 + 1] - clayBase.g) * a;
+  c[j + 2] = clayBase.b + (p[i * 4 + 2] - clayBase.b) * a;
+}
+function clayTint() {
+  if (!clay.geo) return;
+  clayBase.set(S.clayColor);
+  for (let i = 0; i < clay.pos.count; i++) clayTintPoint(i);
+  clay.color.needsUpdate = true;
+}
+const paintCol = new THREE.Color();
+function clayPaintStep(pts, dt) {
+  paintCol.set(S.color);
+  const P = clay.pos.array,
+    p = clay.paint,
+    r2 = S.sculptR * S.sculptR;
+  let touched = false;
+  for (const [qx, qy, qz] of pts)
+    for (let i = 0; i < clay.pos.count; i++) {
+      const j = i * 3,
+        d2 = (P[j] - qx) ** 2 + (P[j + 1] - qy) ** 2 + (P[j + 2] - qz) ** 2;
+      if (d2 > r2) continue;
+      touched = true;
+      const f = 1 - Math.sqrt(d2) / S.sculptR,
+        a = Math.min(1, Math.min(1, f * 3) * (0.2 + S.sculptStr) * dt * 14),
+        o = i * 4,
+        had = p[o + 3],
+        cover = had + (1 - had) * a, // paint over paint: covers more, and mixes toward the new color
+        mix = cover > 0 ? a / cover : 0;
+      p[o] += (paintCol.r - p[o]) * mix;
+      p[o + 1] += (paintCol.g - p[o + 1]) * mix;
+      p[o + 2] += (paintCol.b - p[o + 2]) * mix;
+      p[o + 3] = cover;
+      clayTintPoint(i);
+    }
+  if (touched) clay.color.needsUpdate = true;
+  return touched;
+}
 function newClay(shape = 'ball') {
   let g =
     shape === 'block'
@@ -59,6 +105,10 @@ function newClay(shape = 'ball') {
   clay.moved = new Int32Array(n);
   clay.around = new Int32Array(n);
   g.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+  clay.paint = new Float32Array(n * 4);
+  clay.color = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('color', clay.color);
+  clayTint();
   clay.mesh = new THREE.Mesh(g, S.clayGlass ? glassMat(S.clayColor) : clayMat);
   clay.mesh.position.y = 0.025 + (shape === 'block' ? 0.12 : 0.14);
   turntable.add(clay.mesh);
@@ -157,8 +207,12 @@ function clayNormals(moved, count) {
   clay.geo.attributes.normal.needsUpdate = true;
 }
 function sculptStep(tipW, dt, invert) {
+  if (S.sculptTool === 'paint' && S.clayGlass) return false;
   if (!sculpt.active) {
-    sculpt.undo.push(clay.pos.array.slice());
+    // painting only changes colors, everything else only changes the shape
+    sculpt.undo.push(
+      S.sculptTool === 'paint' ? { paint: clay.paint.slice() } : { pos: clay.pos.array.slice() },
+    );
     if (sculpt.undo.length > 12) sculpt.undo.shift();
     sculpt.active = true;
   }
@@ -178,6 +232,7 @@ function sculptStep(tipW, dt, invert) {
         [-L.x, L.y, L.z],
       ]
     : [[L.x, L.y, L.z]];
+  if (tool === 'paint') return clayPaintStep(pts, dt);
   let touched = false,
     nm = 0;
   const moved = clay.moved;
@@ -275,10 +330,16 @@ function sculptEnd() {
 }
 function sculptUndo() {
   if (!sculpt.undo.length) return;
-  clay.pos.array.set(sculpt.undo.pop());
-  clay.pos.needsUpdate = true;
-  clay.geo.computeVertexNormals();
-  clay.geo.computeBoundingSphere();
+  const e = sculpt.undo.pop();
+  if (e.paint) {
+    clay.paint.set(e.paint);
+    clayTint();
+  } else {
+    clay.pos.array.set(e.pos);
+    clay.pos.needsUpdate = true;
+    clay.geo.computeVertexNormals();
+    clay.geo.computeBoundingSphere();
+  }
   toast('Undo');
   SFX.undo();
 }

@@ -25,6 +25,9 @@ renderer.setAnimationLoop(() => {
   mediaTick(dt);
   pbTick(dt);
   glassTick(dt);
+  selectTick();
+  comfortTick(dt);
+  tourTick(dt);
   chTick(dt);
   mpTick(dt);
   tlTick(dt);

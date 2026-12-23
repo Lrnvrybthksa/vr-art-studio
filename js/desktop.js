@@ -27,7 +27,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   scene.updateMatrixWorld();
   ray.setFromCamera(mouse, camera);
-  const ph = ray.intersectObject(panelMesh, false)[0];
+  const ph = hitPanel();
   if (ph) {
     mUI = true;
     const [px, py] = panelPx(ph);
@@ -49,9 +49,11 @@ cv.addEventListener('pointerdown', (e) => {
     return;
   }
   const h = ray.intersectObject(surfMesh, false)[0];
-  if (h && e.altKey) {
-    pickColor(h.uv.x, h.uv.y);
-    return;
+  if (e.altKey) {
+    const b = refHit();
+    if (b && (!h || b.distance < h.distance)) takeColor(refColor(b));
+    else if (h) pickColor(h.uv.x, h.uv.y);
+    if (b || h) return;
   }
   mPaint = true;
   if (S.brush === 'paintball') {
@@ -86,6 +88,17 @@ cv.addEventListener(
   { passive: true },
 );
 addEventListener('keydown', (e) => {
+  // typing into the text box of the Create tab: keys are letters, not shortcuts
+  if (TEXT.typing) {
+    if (S.tab !== 'create' || e.key === 'Enter' || e.key === 'Escape') TEXT.typing = false;
+    else if (e.key === 'Backspace') typeKey('back');
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) typeKey(e.key);
+    else return;
+    P.dirty = true;
+    e.preventDefault();
+    return;
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && activePiece()) deletePiece();
   keys[e.code] = true;
   shiftKey = e.shiftKey;
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
@@ -105,11 +118,13 @@ addEventListener('keydown', (e) => {
   if ((e.key === 'a' || e.key === 'A') && !e.ctrlKey && !e.metaKey && e.code !== 'KeyA') setBrush('air');
   if (e.key === '[') {
     if (S.mode === 'sculpt') S.sculptR = clamp(S.sculptR / 1.2, 0.008, 0.108);
+    else if (activePiece()) scalePiece(1 / 1.1);
     else S.sizeM = clamp(S.sizeM / 1.25, 0.002, 0.4);
     P.dirty = true;
   }
   if (e.key === ']') {
     if (S.mode === 'sculpt') S.sculptR = clamp(S.sculptR * 1.2, 0.008, 0.108);
+    else if (activePiece()) scalePiece(1.1);
     else S.sizeM = clamp(S.sizeM * 1.25, 0.002, 0.4);
     P.dirty = true;
   }
@@ -132,7 +147,7 @@ function updateDesktop(dt) {
   if (keys.KeyE) rig.rotation.y -= 1.5 * dt;
   scene.updateMatrixWorld();
   ray.setFromCamera(mouse, camera);
-  const ph = ray.intersectObject(panelMesh, false)[0];
+  const ph = hitPanel();
   if (ph && !mPaint && !mSculpt) {
     const [px, py] = panelPx(ph);
     panelHover(px, py);
@@ -218,14 +233,23 @@ function updateDesktop(dt) {
     }
     return;
   }
-  const h = ph && !mPaint ? null : ray.intersectObject(surfMesh, false)[0];
-  if (h) {
+  const h = ph && !mPaint ? null : ray.intersectObject(surfMesh, false)[0],
+    board = S.brush === 'pick' && !(ph && !mPaint) ? refHit() : null;
+  if (board && (!h || board.distance < h.distance)) {
+    ring.visible = false;
+    if (mPaint) {
+      stroke.active = true;
+      pickPreview(refColor(board), board.point, refRoot);
+    }
+  } else if (h) {
     const L = surfMesh.worldToLocal(h.point.clone()),
       rM = sprayLike(S.brush)
         ? S.sizeM * 0.5 * (0.3 + h.distance * 1.2)
         : S.brush === 'stencil'
           ? S.stencil.size * 0.5
-          : S.sizeM * 0.5;
+          : TOUCH_TOOLS[S.brush]
+            ? TOOL_RING
+            : S.sizeM * 0.5;
     showRing(L.x, L.y, rM);
     if (mPaint) paintAt({ u: h.uv.x, v: h.uv.y, pressure: 1, angle: 0, sprayR: rM }, dt);
   } else {

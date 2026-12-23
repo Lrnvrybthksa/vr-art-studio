@@ -653,17 +653,20 @@ function drawSculptTab() {
     ['carve', 'Carve', 'dig in'],
     ['smooth', 'Smooth', 'soften'],
     ['grab', 'Grab', 'pull & shape'],
+    ['paint', '🖌 Paint', 'with your color'],
   ].forEach(([k, n, sub], i) =>
     button(
       'st_' + k,
-      24 + i * 246,
+      24 + i * 197,
       156,
-      232,
+      188,
       62,
       n,
       () => {
         S.sculptTool = k;
         if (S.mode !== 'sculpt') setMode('sculpt');
+        updateTool();
+        if (k === 'paint' && S.clayGlass) toast('Glass can’t be painted — pick a clay below first');
       },
       { active: S.sculptTool === k, sub },
     ),
@@ -689,7 +692,7 @@ function drawSculptTab() {
         if (kind === 'glass') {
           if (clay.mesh) clay.mesh.material = glassMat(hex);
         } else {
-          clayMat.color.set(hex);
+          clayTint();
           clayMat.metalness = n === 'Bronze' ? 0.6 : 0;
           clayMat.roughness = n === 'Bronze' ? 0.45 : n === 'Obsidian' ? 0.25 : 0.82;
           if (clay.mesh) clay.mesh.material = clayMat;
@@ -793,15 +796,20 @@ function drawSculptTab() {
     'sphoto',
     24,
     560,
-    476,
+    232,
     56,
-    '📷 Photo of my sculpture',
+    '📷 Photo of it',
     () => {
       if (S.mode !== 'sculpt') setMode('sculpt');
       photoRequest = true;
     },
     { font: 20, sound: 'none' },
   );
+  button('sglb', 270, 560, 232, 56, 'Export .glb', () => exportGLB('clay'), {
+    font: 20,
+    sub: 'with its colors',
+    sound: 'none',
+  });
   wrap(
     'Tip: big shapes first, turn the piece often, smooth last. Desktop: drag on the clay, Shift = opposite tool.',
     516,
@@ -1854,12 +1862,14 @@ const TABS = [
   ['sculpt', 'Sculpt'],
   ['glass', 'Glass'],
   ['save', 'Save & Share'],
+  ['create', '✨ Create'],
   ['fire', '🔥 Fire'],
   ['media', '🎬 Media'],
   ['social', 'Social'],
   ['rooms', 'Worlds'],
   ['learn', 'Learn'],
   ['vr', '🥽 VR & MR'],
+  ['comfort', 'Comfort'],
   ['settings', '⚙ Settings'],
 ];
 function drawPanel() {
@@ -1868,9 +1878,9 @@ function drawPanel() {
   pc.fillStyle = '#1b1d23';
   pc.fillRect(0, 0, 1024, 832);
   TABS.forEach(([id, l], i) => {
-    const r = i < 9 ? 0 : 1,
-      j = r ? i - 9 : i,
-      w = 112;
+    const r = i < 10 ? 0 : 1,
+      j = r ? i - 10 : i,
+      w = 101;
     button(
       'tab_' + id,
       8 + j * w,
@@ -1881,7 +1891,7 @@ function drawPanel() {
       () => {
         S.tab = id;
       },
-      { active: S.tab === id, font: 15 },
+      { active: S.tab === id, font: 14 },
     );
   });
   pc.save();
@@ -1905,6 +1915,8 @@ function drawPanel() {
     social: drawSocialTab,
     glass: drawGlassTab,
     vr: drawVRTab,
+    create: drawCreateTab,
+    comfort: drawComfortTab,
   })[S.tab]();
   pc.restore();
   P.oy = 0;
@@ -1915,6 +1927,7 @@ function drawPanel() {
     label(P.toast.text, 512, 805, 21, '#1b1d23', 'center');
   }
   panelTex.needsUpdate = true;
+  drawTour();
 }
 function hitRegion(px, py) {
   for (let i = P.regions.length - 1; i >= 0; i--) {
@@ -1959,4 +1972,10 @@ function panelRelease() {
     P.dirty = true;
   }
 }
-const panelPx = (hit) => [hit.uv.x * 1024, (1 - hit.uv.y) * 832];
+// Where the pointer (ray) touches the menu or the tour card above it, and that spot in menu pixels.
+const hitPanel = () =>
+  (tourMesh.visible && ray.intersectObject(tourMesh, false)[0]) || ray.intersectObject(panelMesh, false)[0];
+const panelPx = (hit) =>
+  hit.object === tourMesh
+    ? [hit.uv.x * 1024, TOUR_Y + (1 - hit.uv.y) * 232]
+    : [hit.uv.x * 1024, (1 - hit.uv.y) * 832];

@@ -698,6 +698,7 @@ function addRecent(hex) {
 }
 function endStroke() {
   if (!stroke.active) return;
+  if (TOUCH_TOOLS[S.brush]) return touchToolEnd();
   applyProtect();
   if (S.brush === 'tape' && stroke.tapeA) commitTape();
   if (!MP.applying) {
@@ -976,6 +977,7 @@ const SMOOTH_K = [1, 0.45, 0.25, 0.12];
 function paintAt(p, dt) {
   let x = p.u * surf.pxW,
     y = (1 - p.v) * surf.pxH;
+  if (TOUCH_TOOLS[S.brush]) return touchToolAt(p);
   if (!stroke.active) beginStroke();
   // smoothing: the drawn point trails your hand (time-corrected, so it feels the same at any frame rate)
   const k = MP.applying ? 1 : SMOOTH_K[S.smooth] || 1;
@@ -1058,7 +1060,10 @@ function pickColor(u, v) {
     1,
     1,
   ).data;
-  setColor(rgbToHex(d[0] / 255, d[1] / 255, d[2] / 255));
+  takeColor(rgbToHex(d[0] / 255, d[1] / 255, d[2] / 255));
+}
+function takeColor(hex) {
+  setColor(hex);
   toast('Picked ' + S.color);
   SFX.click();
 }

@@ -66,6 +66,20 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Refresh rate** choice in the VR & MR tab (72 / 90 / 120 Hz where the headset allows).
 - **Smoother painting**: changed areas upload straight from the canvas (no per-frame copies for the garbage collector), fire skips cold cells, idle fire particles and gallery visitors cost fewer draw calls.
 
+## v12 — Create, comfort & voice
+- **Create tab**:
+  - **Lasso** — circle part of your painting, then move, resize (stick ↕ or `[` `]`), turn, flip, copy or delete it. Only the paint moves, not the paper.
+  - **Text** — titles and signatures in 5 styles, typed on the menu keyboard (or a real one on desktop). Color, size and words stay editable while it's selected.
+  - **Color picker** — hold to preview, let go to take the color; works on the canvas and on your reference photo, also with hands. (The grip button still picks instantly.)
+  - **Trace my photo** — photo see-through on top while you draw on your own layer. **Put my photo in the painting** places it on the layer, ready to move and resize.
+  - **Save 3D (.glb)** — air paintings and sculptures with their colors, for Blender, 3D viewers and games.
+- **Paint your sculptures**: the new Paint tool in the Sculpt tab uses your current color.
+- **Vibration you can feel**: stronger when you press harder or move faster; charcoal is rough, ink is smooth. Strength slider in the Comfort tab.
+- **Comfort tab**: seated mode, smooth or snap turning, darker edges while moving.
+- **Voice chat** (Social tab): your mic is off until you turn it on, and it turns off when your friend leaves. Turn it on once before entering VR so the browser can ask.
+- **Welcome tour** on the first visit (replay it from the Comfort tab).
+- **Fixed**: "🔥 Light it" could go out right after lighting.
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 
@@ -98,7 +112,25 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/photos.js` | loading reference photos |
 | `js/autosave.js` | saving the canvas to the device and restoring it on launch |
 | `js/perf.js` | performance meter and automatic quality |
+| `js/select.js` | lasso, text, placing photos, color picker |
+| `js/create.js` | the Create menu tab and its keyboard |
+| `js/export3d.js` | saving .glb files |
+| `js/voice.js` | voice chat |
+| `js/comfort.js` | seated mode, turning, dark edges, brush vibration, the Comfort tab |
+| `js/tour.js` | the welcome tour |
 | `sw.js` | offline support: keeps the app on the device after the first visit |
 | `js/main.js` | startup and the per-frame loop |
 
 **After changing any file in `js/`, bump `VERSION` in `index.html`** so the Quest browser doesn't keep an old cached copy.
+
+## Tests
+The tests open the app in an invisible browser and use it like a person would (including a pretend Quest 3), then check the result.
+
+```
+npm install                        # once
+npx playwright install chromium    # once
+npm test                           # run everything
+npm run format                     # tidy the code before committing
+```
+
+GitHub also runs them on every push: look for the ✓ or ✗ next to the commit, or open the **Actions** tab.

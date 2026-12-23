@@ -91,7 +91,9 @@ function updateTool() {
   loopTool.visible = sc;
   tipMat.color.set(
     sc
-      ? S.clayColor
+      ? S.mode === 'sculpt' && S.sculptTool === 'paint'
+        ? S.color
+        : S.clayColor
       : {
           eraser: '#ff9fb5',
           kneaded: '#9a9a9a',
@@ -105,6 +107,8 @@ function updateTool() {
           ember: '#ff7a1a',
           powder: '#3a3a3c',
           gas: '#c9b04a',
+          lasso: '#e0218a',
+          pick: '#ffffff',
         }[S.brush] || S.color,
   );
 }

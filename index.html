@@ -34,8 +34,8 @@ import * as THREE from 'three';
 import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 Object.assign(window,{THREE,XRHandModelFactory,mergeVertices,mergeGeometries});
-const VERSION='11'; // bump this after changing any js file so headsets don't use an old cached copy
-const FILES=['core', 'audio', 'surface', 'stand', 'reference', 'tools', 'fire', 'sculpt', 'library', 'export', 'panel', 'perf', 'lessons', 'worlds', 'xr', 'desktop', 'media', 'layers', 'air', 'timelapse', 'social', 'xrsession', 'multiplayer', 'glass', 'moretabs', 'photos', 'autosave', 'main'];
+const VERSION='12'; // bump this after changing any js file so headsets don't use an old cached copy
+const FILES=['core', 'audio', 'surface', 'stand', 'reference', 'tools', 'fire', 'sculpt', 'library', 'export', 'panel', 'perf', 'lessons', 'worlds', 'xr', 'desktop', 'media', 'layers', 'air', 'timelapse', 'social', 'xrsession', 'multiplayer', 'glass', 'moretabs', 'photos', 'autosave', 'select', 'create', 'export3d', 'voice', 'comfort', 'tour', 'main'];
 for(const f of FILES){const s=document.createElement('script');s.src='js/'+f+'.js?v='+VERSION;s.async=false;
   s.onerror=()=>{document.getElementById('hud').insertAdjacentHTML('beforeend','<br><b style="color:#f66">Could not load js/'+f+'.js — try reloading.</b>');};document.head.appendChild(s);}
 // Offline support: keep the app on the device after the first visit (see sw.js). Needs https (or localhost).

@@ -487,6 +487,11 @@ const DEFAULT_SET = {
   realGlass: false,
   fps: 0,
   autoQ: true,
+  seated: false,
+  smoothTurn: false,
+  turnSpeed: 80,
+  vignette: 0.5,
+  buzz: 1,
 };
 let autosaveDirty = false; // set whenever the canvas changes; autosave.js saves it a little later
 const S = {

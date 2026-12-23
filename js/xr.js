@@ -109,7 +109,7 @@ function edge(ctrl, i) {
 function pulse(ctrl, a, ms) {
   if (!S.set.haptics) return;
   try {
-    ctrl.src.gamepad?.hapticActuators?.[0]?.pulse(a, ms);
+    ctrl.src.gamepad?.hapticActuators?.[0]?.pulse(clamp(a * S.set.buzz), ms);
   } catch (e) {}
 }
 const tA = new THREE.Vector3(),
@@ -120,8 +120,7 @@ const tA = new THREE.Vector3(),
   tipW = new THREE.Vector3(),
   tE = new THREE.Euler();
 const ray = new THREE.Raycaster();
-let uiCapture = false,
-  turnLatch = false;
+let uiCapture = false;
 const grab = { active: false, m: new THREE.Matrix4(), obj: null };
 function moveRig(ax, ay, dt) {
   camera.getWorldDirection(tA);
@@ -130,6 +129,7 @@ function moveRig(ax, ay, dt) {
   tB.crossVectors(tA, UP).normalize();
   const sp = S.set.speed * dt;
   rig.position.addScaledVector(tA, -ay * sp).addScaledVector(tB, ax * sp);
+  VIG.moving = Math.max(VIG.moving, Math.hypot(ax, ay));
 }
 function snapTurn(a) {
   camera.getWorldPosition(tA);
@@ -248,12 +248,10 @@ function updateXR(dt) {
   if (g) {
     const ax = g.axes[2] || 0,
       ay = g.axes[3] || 0;
-    if (Math.abs(ax) > 0.7 && !turnLatch) {
-      snapTurn(((ax > 0 ? -1 : 1) * S.set.snap * Math.PI) / 180);
-      turnLatch = true;
-    } else if (Math.abs(ax) < 0.3) turnLatch = false;
+    stickTurn(ax, dt);
     if (Math.abs(ay) > 0.3 && Math.abs(ax) < 0.5) {
       if (S.mode === 'sculpt') S.sculptR = clamp(S.sculptR * Math.pow(2.5, -ay * dt), 0.008, 0.108);
+      else if (activePiece()) scalePiece(Math.pow(3, -ay * dt));
       else S.sizeM = clamp(S.sizeM * Math.pow(3, -ay * dt), 0.002, 0.4);
       P.dirty = true;
     }
@@ -275,7 +273,7 @@ function updateXR(dt) {
     trigEdge = trigDown && !bh.prevTrig;
   bh.prevTrig = trigDown;
   let len = 2.5;
-  const pHit = panelMesh.visible ? ray.intersectObject(panelMesh, false)[0] : null;
+  const pHit = panelMesh.visible ? hitPanel() : null;
   if (pHit) {
     len = pHit.distance;
     dot.position.copy(pHit.point);
@@ -382,7 +380,10 @@ function updateXR(dt) {
     return;
   }
   let p = null;
-  const distanceMode = S.laser || sprayLike(S.brush) || S.brush === 'tape' || S.brush === 'stencil';
+  const distanceMode =
+    S.laser || sprayLike(S.brush) || S.brush === 'tape' || S.brush === 'stencil' || TOUCH_TOOLS[S.brush];
+  // the color picker also works on the reference board
+  const board = S.brush === 'pick' && !pHit && !uiCapture ? refHit() : null;
   const ci = distanceMode ? null : contactInfo(bh);
   if (ci && ci.touch && !uiCapture) p = ci;
   let sHit = null;
@@ -395,7 +396,9 @@ function updateXR(dt) {
           ? S.sizeM * 0.5 * (0.3 + sHit.distance * 2.5)
           : S.brush === 'stencil'
             ? S.stencil.size * 0.5
-            : S.sizeM * 0.5;
+            : TOUCH_TOOLS[S.brush]
+              ? TOOL_RING
+              : S.sizeM * 0.5;
       showRing(L.x, L.y, rM);
       if (trigDown)
         p = {
@@ -410,18 +413,29 @@ function updateXR(dt) {
   if (sqEdge) {
     if (ci && ci.inB && ci.near) pickColor(ci.u, ci.v);
     else {
-      const h = sHit || ray.intersectObject(surfMesh, false)[0];
-      if (h) pickColor(h.uv.x, h.uv.y);
+      const h = sHit || ray.intersectObject(surfMesh, false)[0],
+        b = refHit();
+      if (b && (!h || b.distance < h.distance)) takeColor(refColor(b));
+      else if (h) pickColor(h.uv.x, h.uv.y);
     }
   }
-  if (p) {
+  if (board && (!sHit || board.distance < sHit.distance)) {
+    len = board.distance;
+    ring.visible = false;
+    if (trigDown) {
+      stroke.active = true;
+      pickPreview(refColor(board), board.point, refRoot);
+    } else if (stroke.active) endStroke();
+  } else if (p) {
     const first = !stroke.active;
     paintAt(p, dt);
     if (first) {
-      pulse(bh, 0.35, 25);
-      if (ci) SFX.tap();
+      if (ci) {
+        brushTouch(bh, p);
+        SFX.tap();
+      } else pulse(bh, 0.35, 25);
     } else if (S.brush === 'spray') pulse(bh, 0.05, 12);
-    else if (ci) pulse(bh, 0.06 * p.pressure, 10);
+    else if (ci) brushFeel(bh, p, dt);
   } else if (stroke.active) endStroke();
   rayLine.scale.z = len;
   rayLine.visible = !(ci && ci.near);

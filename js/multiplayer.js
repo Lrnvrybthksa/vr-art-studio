@@ -38,6 +38,7 @@ async function mpHost() {
       toast('Your room code: ' + code);
     });
     peer.on('connection', (c) => mpSetup(c, true));
+    peer.on('call', voiceIncoming);
     peer.on('error', (e) => {
       if (e.type === 'unavailable-id') {
         peer.destroy();
@@ -67,6 +68,7 @@ async function mpJoin() {
     const Peer = await mpLoad(),
       peer = new Peer();
     MP.peer = peer;
+    peer.on('call', voiceIncoming);
     peer.on('open', () => mpSetup(peer.connect('openstudio-vr-' + code, { reliable: true }), false));
     peer.on('error', (e) => {
       MP.status = e.type === 'peer-unavailable' ? 'No room with code ' + code : 'Error: ' + e.type;
@@ -79,6 +81,7 @@ async function mpJoin() {
   }
 }
 function mpLeave() {
+  voiceEnd();
   try {
     MP.conn && MP.conn.close();
   } catch (e) {}
@@ -103,12 +106,14 @@ function mpSetup(c, isHost) {
     MP.status = isHost ? 'Friend joined! 🎉 Paint together' : 'Connected! 🎉 Paint together';
     P.dirty = true;
     SFX.save();
+    voiceCall();
     if (isHost)
       mpSend({ t: 'state', k: S.canvasKey, sf: S.surfaceKey, img: surf.disp.toDataURL('image/jpeg', 0.9) });
   });
   c.on('data', mpRecv);
   c.on('close', () => {
     MP.conn = null;
+    voiceEnd();
     MP.status = 'Your friend left';
     if (MP.avatar) MP.avatar.visible = false;
     P.dirty = true;
@@ -142,6 +147,8 @@ function mpApplyPaint(m) {
 }
 function mpRecv(m) {
   if (!m || !m.t) return;
+  // your friend painted: let go of a lasso piece, so moving it later can't wipe their new strokes
+  if (SEL.piece && !SEL.mode && ['p', 'sp', 'fl', 'patch'].includes(m.t)) dropPiece();
   MP.applying = true;
   try {
     switch (m.t) {
@@ -200,6 +207,21 @@ function mpRecv(m) {
         scorchAt(x, y, r, m.a);
         igniteAt(x, y, r * 0.8);
         heatAt(x, y, r, 0.85);
+        break;
+      }
+      case 'patch': {
+        const im = new Image(),
+          { x, y, w, h } = m;
+        im.onload = () => {
+          const W = surf.pxW,
+            H = surf.pxH;
+          surf.L0.ctx.globalAlpha = 1;
+          surf.L0.ctx.globalCompositeOperation = 'source-over';
+          surf.L0.ctx.drawImage(im, x * W, y * H, w * W, h * H);
+          surf.L0.changed = true;
+          dirtyRect(x * W, y * H, (x + w) * W, (y + h) * H);
+        };
+        im.src = m.img;
         break;
       }
       case 'pose':

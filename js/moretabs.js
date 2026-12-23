@@ -225,7 +225,7 @@ function drawSocialTab() {
     },
     { font: 17 },
   );
-  label('Goes to Downloads + your Media tab', 772, 144, 15);
+  label('Saved to Downloads + Media', 772, 144, 15);
   const st = store.get('streak', { last: null, n: 0 }),
     today = todaysChallenge();
   label('🎯 Daily challenge', 24, 206, 20, '#ece9e2');
@@ -287,7 +287,22 @@ function drawSocialTab() {
   pc.fill();
   label(MP.entry.padEnd(4, '•').split('').join(' '), 462, 414, 26, '#fff', 'center', 700);
   button('mpjoin', 560, 382, 150, 46, 'Join', mpJoin, { font: 18 });
-  label('Friend opens the same game link', 722, 412, 15);
+  button(
+    'vcon',
+    722,
+    382,
+    168,
+    46,
+    VOICE.on ? '🎙 Mic: ON' : '🎙 Mic: OFF',
+    () => (VOICE.on ? voiceStop() : voiceStart()),
+    { font: 17, active: VOICE.on, sound: 'toggle' },
+  );
+  button('vcmu', 898, 382, 102, 46, VOICE.muted ? 'Unmute' : 'Mute', () => voiceMute(!VOICE.muted), {
+    font: 17,
+    active: VOICE.on && VOICE.muted,
+    sound: 'toggle',
+  });
+  label('Your friend opens this same page and types your code · ' + voiceStatus(), 24, 502, 15);
   for (let d = 0; d < 10; d++)
     button(
       'np_' + d,
@@ -313,11 +328,11 @@ function drawSocialTab() {
     },
     { font: 17 },
   );
-  label('🪟 Passthrough — paint on your real walls', 24, 518, 19, '#ece9e2');
+  label('🪟 Passthrough — paint on your real walls', 24, 536, 19, '#ece9e2');
   wrap(
     'On the game page, tap START AR next to Enter VR. Your room shows through the headset; grab the canvas with the left grip and press it right onto your actual wall. Great for planning a real mural.',
     24,
-    544,
+    562,
     970,
     24,
     17,
