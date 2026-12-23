@@ -161,6 +161,9 @@ function drawPaintTab() {
           ? 'My paint'
           : null;
   label(hovSw || 'Palette', 24, 368, 22, '#ece9e2');
+  // (makes room for the paint's name while you point at one)
+  if (!hovSw)
+    button('pickc', 130, 338, 188, 42, '◉ Pick a color', pickStart, { font: 17, active: S.brush === 'pick' });
   ['Artist', 'Grays', 'Spray', 'Drawing'].forEach((n, i) =>
     button(
       'ps_' + n,
