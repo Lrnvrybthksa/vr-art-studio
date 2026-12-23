@@ -111,6 +111,12 @@ test('pointing around the menu leaves the same picture as redrawing all of it', 
   const worst = await page.evaluate(() => {
     let chipError = 0,
       odd = 0;
+    // Reading a canvas back a few times makes the browser draw it with the processor from then on, which rounds
+    // corners slightly differently. Get that over with first, so both pictures are drawn the same way.
+    for (let i = 0; i < 6; i++) {
+      drawPanel();
+      P.c.getContext('2d').getImageData(0, 0, 1024, 832);
+    }
     const where = {}; // tab and spot → how many pixels differ, and by how much at most
     for (const tab of ['paint', 'create', 'sculpt', 'settings']) {
       S.tab = tab;
