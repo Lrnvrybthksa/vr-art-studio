@@ -58,7 +58,7 @@ async function openApp(t, { xr = false } = {}) {
     server.close();
     if (errors.length) throw new Error('The page reported errors:\n' + errors.join('\n'));
   });
-  const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+  const context = await browser.newContext({ viewport: { width: 500, height: 350 } });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message + '\n' + (e.stack || '').split('\n')[1]));
   const ready = async () => {

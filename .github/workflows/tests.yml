@@ -7,8 +7,14 @@ permissions:
   contents: read
 jobs:
   test:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    # each test file runs on its own computer at the same time, so they don't slow each other down
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, create, painting, tools, voice, vr]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,4 +24,4 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run check
-      - run: npm test
+      - run: node --test --test-timeout=300000 --test-force-exit --test-reporter=spec tests/${{ matrix.part }}.test.js

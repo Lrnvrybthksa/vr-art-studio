@@ -12,6 +12,13 @@ test('every js file is listed in index.html', () => {
     assert.ok(html.includes(`'${f.replace('.js', '')}'`), `js/${f} is missing from FILES in index.html`);
 });
 
+test('every test file is listed in the GitHub workflow', () => {
+  const yml = fs.readFileSync(path.join(REPO, '.github/workflows/tests.yml'), 'utf8');
+  const listed = yml.match(/part: \[(.*)\]/)[1].split(', ');
+  const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js'));
+  assert.deepEqual(files.map((f) => f.replace('.test.js', '')).sort(), listed.sort());
+});
+
 test('every menu tab draws', async (t) => {
   const app = await openApp(t);
   const bad = await app.page.evaluate(() => {

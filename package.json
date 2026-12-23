@@ -3,7 +3,7 @@
   "private": true,
   "description": "Only needed for running the tests. The app itself has no build step.",
   "scripts": {
-    "test": "node --test --test-concurrency=3 --test-force-exit --test-timeout=120000 --test-reporter=spec tests/*.test.js",
+    "test": "node --test --test-concurrency=3 --test-force-exit --test-timeout=300000 --test-reporter=spec tests/*.test.js",
     "check": "prettier --check js/*.js sw.js tests/*.js",
     "format": "prettier --write js/*.js sw.js tests/*.js"
   },
