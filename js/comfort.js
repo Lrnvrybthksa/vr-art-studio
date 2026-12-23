@@ -5,7 +5,8 @@
 // ---------- seated mode ----------
 // Lifts you so your eyes are at standing height. It moves the headset's own starting point, so controllers, hands
 // and menus all come along. Not used in passthrough, where the floor is your real floor.
-const SEAT = { base: null, lift: 0, eye: 1.6 };
+// waiting: frames left before we trust the height the headset reports after entering VR
+const SEAT = { base: null, lift: 0, eye: 1.6, waiting: 0 };
 function seatApply(lift) {
   const xr = renderer.xr;
   if (!xr.isPresenting || !SEAT.base) return;
@@ -23,7 +24,8 @@ function seatMeasure() {
 renderer.xr.addEventListener('sessionstart', () => {
   SEAT.lift = 0;
   SEAT.base = renderer.xr.getReferenceSpace();
-  setTimeout(seatMeasure, 600); // the headset needs a moment before it reports a height
+  camera.position.y = 0;
+  SEAT.waiting = 20;
 });
 renderer.xr.addEventListener('sessionend', () => {
   SEAT.base = null;
@@ -54,6 +56,9 @@ vignette.visible = false;
 camera.add(vignette);
 const VIG = { moving: 0, now: 0 };
 function comfortTick(dt) {
+  // the height stays 0 until the headset really knows where it is
+  if (SEAT.waiting && renderer.xr.isPresenting && camera.position.y > 0.3 && --SEAT.waiting === 0)
+    seatMeasure();
   const want =
     VIG.moving && renderer.xr.isPresenting && !MR.pass ? S.set.vignette * Math.min(1, VIG.moving) : 0;
   VIG.moving = 0;

@@ -41,10 +41,11 @@ test('undo goes back exactly through 30 steps, including squeezed ones', async (
     }
     const full = sum();
     commitUndo();
-    await wait(2500);
-    const squeezed = surf.undo.filter((e) => e.blob).length;
+    const count = () => surf.undo.filter((e) => e.blob).length;
+    await until(() => count() > 10);
+    const squeezed = count();
     for (let k = 0; k < 30; k++) undo();
-    for (let t = 0; t < 100 && surf.undo.length; t++) await wait(100);
+    await until(() => !surf.undo.length);
     const back = sum();
     for (let k = 0; k < 30; k++) redo();
     return { squeezed, backToBlank: back === blank, forwardAgain: sum() === full };
@@ -117,7 +118,7 @@ test('a saved piece hangs in the gallery and is freed again', async (t) => {
     await savePiece('new');
     if (!library[0].star) await toggleStar(library[0]);
     gotoRoom('gallery');
-    for (let t = 0; t < 40 && !galTex.size; t++) await wait(100);
+    await until(() => galTex.size);
     const hung = galTex.size;
     gotoRoom('studio');
     return { hung, left: galTex.size };

@@ -60,15 +60,15 @@ test('automatic quality steps down when frames are late and recovers', async (t)
     S.set.foveation = 0;
     await startXR('immersive-vr');
     await wait(500);
-    const until = async (level) => {
-      for (let t = 0; t < 300 && PERF.level !== level; t++) await wait(100);
+    const reach = async (level) => {
+      await until(() => PERF.level === level, 30000);
       return PERF.level;
     };
     window.perfTarget = () => 0.1; // every frame counts as late
-    const slow = await until(2);
+    const slow = await reach(2);
     window.perfTarget = () => 1000; // every frame fits
     PERF.backoff = 500;
-    const fast = await until(0);
+    const fast = await reach(0);
     const fov = renderer.xr.getFoveation();
     await renderer.xr.getSession().end();
     return { slow, fast, fov };
@@ -83,7 +83,8 @@ test('comfort: seated mode lifts you, smooth turning turns and darkens the edges
     d.position.y = 1.1; // sitting
     S.set.seated = true;
     await startXR('immersive-vr');
-    await wait(1500);
+    await until(() => SEAT.lift > 0);
+    await wait(300);
     const eyes = () => camera.getWorldPosition(new THREE.Vector3()).y;
     const lifted = eyes(),
       lift = SEAT.lift;
@@ -102,9 +103,9 @@ test('comfort: seated mode lifts you, smooth turning turns and darkens the edges
     const stick = d.controllers.right;
     stick.updateAxes('thumbstick', 1, 0);
     await wait(800);
-    const dark = vignette.visible;
+    const dark = await until(() => vignette.visible);
     stick.updateAxes('thumbstick', 0, 0);
-    await wait(2500);
+    await until(() => !vignette.visible);
     const out = {
       lifted,
       lift,

@@ -65,7 +65,19 @@ async function openApp(t, { xr = false } = {}) {
     await page.waitForFunction(() => typeof clock !== 'undefined' && AUTO.ready, null, { timeout: 60000 });
     // small functions the tests use inside the app
     await page.evaluate(() => {
-      window.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      // Waiting is never just a number of seconds, because slow computers (like GitHub's) need longer:
+      // wait(ms) also lets the app draw a few frames, and until(check) waits for something to become true.
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.wait = async (ms) => {
+        const f = frame;
+        await sleep(ms);
+        for (let i = 0; i < 100 && frame < f + 4; i++) await sleep(30);
+      };
+      window.until = async (check, ms = 20000) => {
+        const end = performance.now() + ms;
+        while (!check() && performance.now() < end) await sleep(50);
+        return check();
+      };
       // color of one pixel as [r,g,b,a]; u,v go from 0 to 1 like in the app (v up)
       window.pixel = (ctx, u, v) => [
         ...ctx.getImageData(Math.round(u * surf.pxW), Math.round((1 - v) * surf.pxH), 1, 1).data,

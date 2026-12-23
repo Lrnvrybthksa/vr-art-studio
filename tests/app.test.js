@@ -35,9 +35,11 @@ test('every world loads, and visiting them does not leak memory', async (t) => {
     const tour = async () => {
       for (const [k] of ROOMS) {
         gotoRoom(k);
+        await until(() => roomGroup.visible);
         await wait(80);
       }
       gotoRoom('studio');
+      await until(() => roomGroup.visible);
       await wait(400);
       return renderer.info.memory.geometries;
     };
