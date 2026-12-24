@@ -229,9 +229,14 @@ function updateXR(dt) {
         P.dirty = true;
       }
       grab.m.copy(ph.ray.matrixWorld).invert().multiply(grab.obj.matrixWorld);
-      if (grab.obj === surfaceRoot) stand.visible = false;
-      pulse(ph, 0.3, 30);
-      SFX.tap();
+      if (grab.obj === surfaceRoot && CITY.wall) {
+        grab.active = false;
+        toast('City walls stay where they are');
+      } else {
+        if (grab.obj === surfaceRoot) stand.visible = false;
+        pulse(ph, 0.3, 30);
+        SFX.tap();
+      }
     } else if (!sq && grab.active) grab.active = false;
     if (grab.active) {
       tM.multiplyMatrices(ph.ray.matrixWorld, grab.m);

@@ -5,43 +5,104 @@
 
 // ready: false until we've tried restoring, so a blank startup canvas can never overwrite your save.
 const AUTO = { last: 0, saving: false, savedAt: 0, interval: 30000, ready: false };
+// A description of the live canvas as it is saved: yours is 'current', city walls are 'city_…' (see city.js).
+function canvasRecord() {
+  return {
+    id: CITY.wall ? 'city_' + CITY.wall.id : 'current',
+    time: Date.now(),
+    canvasKey: surf.key,
+    surfaceKey: surf.paperKey,
+    frame: S.frame,
+    mat: S.mat,
+    matW: S.matW,
+    currentId: S.currentId,
+    active: surf.active,
+    thumb: CITY.wall ? scaledCopy(surf.disp, 1024) : null,
+    layers: [],
+  };
+}
+// Turns the layers into image files and stores them with rec, one canvas after the other. True if it worked.
+let saveQueue = Promise.resolve();
+function saveCanvas(rec, layers) {
+  return (saveQueue = saveQueue.then(async () => {
+    try {
+      // only layers painted since the last save are encoded again; the others reuse their last image
+      const out = [];
+      for (const L of layers) {
+        if (L.changed !== false || !L.saved) {
+          L.changed = false;
+          L.saved = null;
+          L.saved = await canvasBlob(L.canvas, 'image/png');
+          if (!L.saved) throw new Error('could not encode');
+        }
+        out.push({ png: L.saved, visible: L.visible, opacity: L.opacity });
+      }
+      if (rec.thumb) rec.thumb = await canvasBlob(rec.thumb, 'image/jpeg', 0.9);
+      rec.layers = out;
+      if (rec.id !== 'current' || S.set.autosave) await DB.req('autosave', 'readwrite', (s) => s.put(rec));
+      return true;
+    } catch (e) {
+      for (const L of layers) L.changed = true;
+      return false;
+    }
+  }));
+}
 async function autosaveNow() {
-  if (!AUTO.ready || !S.set.autosave || AUTO.saving || !autosaveDirty || !DB.db) return;
+  if (!AUTO.ready || AUTO.saving || !autosaveDirty || !DB.db || !(S.set.autosave || CITY.wall)) return;
   AUTO.saving = true;
   autosaveDirty = false;
-  try {
-    // only layers painted since the last save are encoded again; the others reuse their last image
-    const layers = [];
-    for (const L of surf.layers) {
-      if (L.changed !== false || !L.saved) {
-        L.changed = false;
-        L.saved = await canvasBlob(L.canvas, 'image/png');
-      }
-      layers.push({ png: L.saved, visible: L.visible, opacity: L.opacity });
-    }
-    const rec = {
-      id: 'current',
-      time: Date.now(),
-      canvasKey: S.canvasKey,
-      surfaceKey: S.surfaceKey,
-      frame: S.frame,
-      mat: S.mat,
-      matW: S.matW,
-      currentId: S.currentId,
-      layers,
-      active: surf.active,
-    };
-    await DB.req('autosave', 'readwrite', (s) => s.put(rec));
+  const w = CITY.wall,
+    rec = canvasRecord();
+  if (await saveCanvas(rec, surf.layers.slice())) {
     AUTO.savedAt = rec.time;
-  } catch (e) {
-    autosaveDirty = true;
-    for (const L of surf.layers) L.changed = true;
-  }
+    if (w && CITY.wall === w) CITY.recs[w.id] = rec;
+  } else autosaveDirty = true;
   AUTO.saving = false;
   AUTO.last = performance.now();
 }
 function autosaveTick() {
   if (autosaveDirty && !stroke.active && performance.now() - AUTO.last > AUTO.interval) autosaveNow();
+}
+// Opens the pictures of every layer. A missing extra layer stays empty; without the first one there is nothing to show.
+async function recordPictures(rec) {
+  return Promise.all(
+    rec.layers.map((r, i) =>
+      createImageBitmap(r.png).catch((e) => {
+        if (i === 0) throw e;
+        return null;
+      }),
+    ),
+  );
+}
+function drawLayers(rec, pics) {
+  rec.layers.forEach((r, i) => {
+    if (!surf.layers[i]) surf.layers.push(makeLayer());
+    const L = surf.layers[i];
+    if (pics[i]) {
+      L.ctx.drawImage(pics[i], 0, 0, surf.pxW, surf.pxH);
+      pics[i].close();
+    }
+    L.visible = r.visible !== false;
+    L.opacity = r.opacity ?? 1;
+  });
+  const a = clamp(rec.active | 0, 0, surf.layers.length - 1);
+  surf.active = a;
+  surf.canvas = surf.layers[a].canvas;
+  surf.ctx = surf.layers[a].ctx;
+  surf.full = true;
+  composite(0, 0, surf.pxW, surf.pxH);
+  resetHistory();
+}
+// Makes a saved canvas of yours the live one again.
+function putRecord(rec, pics) {
+  S.canvasKey = SIZES[rec.canvasKey] ? rec.canvasKey : 'medium';
+  S.surfaceKey = rec.surfaceKey || 'canvas';
+  S.frame = rec.frame || 'none';
+  S.mat = rec.mat || 'none';
+  S.matW = rec.matW || 0.05;
+  createSurface();
+  drawLayers(rec, pics);
+  S.currentId = library.some((x) => x.id === rec.currentId) ? rec.currentId : null;
 }
 async function autosaveRestore() {
   try {
@@ -51,35 +112,7 @@ async function autosaveRestore() {
       rec = await DB.req('autosave', 'readonly', (s) => s.get('current'));
     } catch (e) {}
     if (!rec || !rec.layers || !rec.layers.length) return false;
-    S.canvasKey = SIZES[rec.canvasKey] ? rec.canvasKey : 'medium';
-    S.surfaceKey = rec.surfaceKey || 'canvas';
-    S.frame = rec.frame || 'none';
-    S.mat = rec.mat || 'none';
-    S.matW = rec.matW || 0.05;
-    createSurface();
-    for (let i = 0; i < rec.layers.length; i++) {
-      const r = rec.layers[i];
-      if (!surf.layers[i]) surf.layers.push(makeLayer());
-      const L = surf.layers[i];
-      try {
-        const b = await createImageBitmap(r.png);
-        if (i > 0) L.ctx.clearRect(0, 0, surf.pxW, surf.pxH);
-        L.ctx.drawImage(b, 0, 0, surf.pxW, surf.pxH);
-        b.close();
-      } catch (e) {
-        if (i === 0) return false;
-      }
-      L.visible = r.visible !== false;
-      L.opacity = r.opacity ?? 1;
-    }
-    const a = clamp(rec.active | 0, 0, surf.layers.length - 1);
-    surf.active = a;
-    surf.canvas = surf.layers[a].canvas;
-    surf.ctx = surf.layers[a].ctx;
-    surf.full = true;
-    composite(0, 0, surf.pxW, surf.pxH);
-    S.currentId = library.some((x) => x.id === rec.currentId) ? rec.currentId : null;
-    resetHistory();
+    putRecord(rec, await recordPictures(rec));
     bringHere();
     autosaveDirty = false;
     AUTO.savedAt = rec.time;
@@ -90,6 +123,8 @@ async function autosaveRestore() {
     );
     P.dirty = true;
     return true;
+  } catch (e) {
+    return false; // the saved picture can't be read
   } finally {
     AUTO.ready = true;
     AUTO.last = performance.now();

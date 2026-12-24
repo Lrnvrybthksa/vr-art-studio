@@ -26,6 +26,7 @@ renderer.setAnimationLoop(() => {
   pbTick(dt);
   glassTick(dt);
   selectTick();
+  cityTick(dt);
   comfortTick(dt);
   tourTick(dt);
   chTick(dt);

@@ -354,6 +354,8 @@ function buildRoom(k) {
       c.position.set(-2 + i * 0.35, 0.15, -1.2);
       roomGroup.add(c);
     }
+  } else if (k === 'city') {
+    buildCity();
   } else if (k === 'gallery') {
     roomLights('#ffffff', '#5a5a5e', 1.5, '#ffffff', 0.6, [2, 8, 3]);
     roomGroup.add(sky('#222', '#222', '#222'));

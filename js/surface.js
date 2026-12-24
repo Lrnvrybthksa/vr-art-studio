@@ -361,9 +361,10 @@ function canvasPixels(key) {
 // Picking a canvas in the menu. A big one takes a moment to make, so its paper is prepared a little per frame while
 // the old canvas stays up; then the new one appears and done() runs.
 let paperJob = null;
-function newCanvas(canvasKey, surfaceKey, done) {
+function newCanvas(canvasKey, surfaceKey, done, before) {
   const [W, H] = canvasPixels(canvasKey),
     swap = (paper) => {
+      if (before) before();
       S.canvasKey = canvasKey;
       S.surfaceKey = surfaceKey;
       createSurface(paper);
@@ -391,9 +392,13 @@ function paperTick() {
 // paper: an already drawn background to use (from newCanvas)
 function createSurface(paper) {
   paperJob = null;
+  cityBeforeSwap();
+  if (AUTO.saving) surf.L0 = makeLayer(); // the old one is still being saved
   const sz = SIZES[S.canvasKey],
     [pxW, pxH] = canvasPixels(S.canvasKey);
   Object.assign(surf, {
+    key: S.canvasKey,
+    paperKey: S.surfaceKey,
     w: sz.w,
     h: sz.h,
     pxW,
@@ -670,7 +675,10 @@ let stroke = {
 let sndT = '',
   sndL = 0;
 function beginStroke() {
-  if (!MP.applying) snapshot();
+  if (!MP.applying) {
+    snapshot();
+    cityMark(S.brush, S.color);
+  }
   stroke.active = true;
   stroke.has = false;
   stroke.rem = 0;
@@ -1137,6 +1145,7 @@ function killBall(i) {
   PB.balls.splice(i, 1);
 }
 function splat(u, v, col, vel) {
+  cityMark('paintball', col);
   const c = surf.ctx,
     x = u * surf.pxW,
     y = (1 - v) * surf.pxH,

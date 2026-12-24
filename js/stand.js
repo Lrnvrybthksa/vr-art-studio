@@ -14,7 +14,7 @@ function buildStand(cy) {
   stand.visible = true;
   const sz = SIZES[S.canvasKey],
     wood = lam('#8a6440');
-  if (S.flat) {
+  if (S.flat && !CITY.wall) {
     backing.material = BACK_EASEL;
     backing.scale.set(sz.w, sz.h, 0.025);
     backing.position.set(0, 0, -0.0135);
@@ -228,6 +228,7 @@ function buildScaffold(sz, cy) {
 const headPos = new THREE.Vector3(),
   fwd = new THREE.Vector3();
 function bringHere() {
+  if (CITY.wall && S.room === 'city') return placeWall();
   backing.visible = true;
   scene.updateMatrixWorld();
   camera.getWorldPosition(headPos);

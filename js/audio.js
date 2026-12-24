@@ -367,7 +367,7 @@ function setAmbience(room) {
     bed(AU.brown, 'lowpass', 250, 0.22);
     every(5000, 12000, () => chirp(0.025));
   }
-  if (room === 'plaza') {
+  if (room === 'plaza' || room === 'city') {
     bed(AU.brown, 'lowpass', 500, 0.55);
     bed(AU.white, 'bandpass', 1100, 0.012, 0.13, 0.008);
     every(3000, 9000, () => chirp(0.035));

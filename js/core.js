@@ -315,6 +315,7 @@ const REFS = [
 const ROOMS = [
   ['studio', 'Sunlit Studio', 'Warm loft with big windows'],
   ['plaza', 'City Plaza', 'Street murals & scaffolding'],
+  ['city', '🏙 Paint the City', 'Mini-game: bring 5 walls to life'],
   ['gallery', 'Gallery Hall', 'Your private showcase'],
   ['rooftop', 'Sunset Rooftop', 'Golden-hour skyline'],
   ['forest', 'Forest Clearing', 'Lake & mountains'],

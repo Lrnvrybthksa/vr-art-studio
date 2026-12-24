@@ -17,7 +17,7 @@ A WebXR art studio for Meta Quest: paint, draw, spray murals from real scaffoldi
 - **Private photo & video gallery** — load your own photos and videos and watch them on a floating screen (flat or curved, 40 cm to 24 m), in a Movie Theater or a Backyard Cinema; play/pause, seek, volume, loop, slideshow, lights down
 - **Library & private gallery** — save pieces on the headset, reopen and keep working, showcase up to 24 in the Gallery Hall
 - **Export & share** — Instagram post 1:1 / 4:5, story 9:16, before/after, progress strip, full PNG, in-world studio photo
-- **17 worlds** — studio, plaza, gallery, rooftop, forest, beach, zen garden, neon city, underwater reef, moon base, floating islands, Santorini (Greece), Tuscany (Italy), Paris (France), Seville (Spain), movie theater, backyard cinema — plus lighting presets (daylight, warm lamp, overcast, golden hour, night), work lamp, "room light on canvas" preview
+- **18 worlds** — studio, plaza, Paint the City (mini-game), gallery, rooftop, forest, beach, zen garden, neon city, underwater reef, moon base, floating islands, Santorini (Greece), Tuscany (Italy), Paris (France), Seville (Spain), movie theater, backyard cinema — plus lighting presets (daylight, warm lamp, overcast, golden hour, night), work lamp, "room light on canvas" preview
 - **16 lessons** — grid method, mural scale, spray control, value, color mixing, watercolor, hatching, charcoal, sculpting and more
 - **Sound** — synthesized brush, spray, charcoal and clay sounds, UI clicks, camera shutter, and room ambience
 - **Settings** — volumes, move speed, snap turn, menu size, vibration, easel height/tilt, left-handed mode
@@ -87,6 +87,12 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **New murals**: the paper is prepared a little per frame and sent to the graphics chip in strips, so the view no longer freezes for as long.
 - **Neon City**: signs, puddles and glows are combined and the rain is animated by the graphics chip (45 → 19 draw calls).
 
+## v14 — Paint the City (mini-game)
+- **City tab → Go to the city** (or pick it in Worlds): a gray neighborhood with five glowing walls. Walk up to one and paint right on it.
+- **Finish a wall** and the street around it gets its colors, trees and lights.
+- **Challenges**: 3 colors or fewer, cover half of a huge wall, 3 different tools, finish within 5 minutes, spray can only. Each one earns a ★.
+- **Your art stays**: walls are saved on the device, and your own canvas is put aside and comes back when you leave the city.
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 
@@ -104,6 +110,7 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/export.js` | social exports and the studio photo |
 | `js/panel.js` | the hand menu: drawing each tab and handling clicks |
 | `js/lessons.js` | Learn tab lessons |
+| `js/city.js` | the Paint the City mini-game: walls, challenges, the neighborhood |
 | `js/upload.js` | sending pictures to the graphics chip in small pieces |
 | `js/fastlight.js` | cheaper lighting for the worlds |
 | `js/worlds.js` | the worlds, lighting, and static mesh merging |

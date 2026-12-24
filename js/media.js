@@ -335,6 +335,7 @@ function warmRoom() {
 }
 function gotoRoom(k) {
   if (S.room === k) return;
+  if (S.room === 'city') leaveCity();
   buildRoom(k);
   warmRoom();
   perfHold();
@@ -350,6 +351,7 @@ function gotoRoom(k) {
   toast('Welcome to ' + (ROOMS.find((r) => r[0] === k) || [0, k])[1]);
 }
 function afterRoom(k) {
+  if (k === 'city') dressCity();
   if (S.theater) {
     S.scr.pos = 'theater';
     S.scr.width = S.theater.w;

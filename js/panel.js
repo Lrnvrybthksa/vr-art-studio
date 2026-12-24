@@ -1792,6 +1792,7 @@ function drawSettingsTab() {
   );
 }
 function nudge(tilt, dy) {
+  if (CITY.wall) return toast('City walls stay where they are');
   if (dy) {
     surfaceRoot.position.y += dy;
     buildStand(surfaceRoot.position.y - (rig.position.y - S.level * LEVEL_H));
@@ -1873,6 +1874,7 @@ const TABS = [
   ['media', '🎬 Media'],
   ['social', 'Social'],
   ['rooms', 'Worlds'],
+  ['city', '🏙 City'],
   ['learn', 'Learn'],
   ['vr', '🥽 VR & MR'],
   ['comfort', 'Comfort'],
@@ -1970,6 +1972,7 @@ function drawPanel(partly) {
     sculpt: drawSculptTab,
     save: drawSaveTab,
     rooms: drawRoomsTab,
+    city: drawCityTab,
     learn: drawLearnTab,
     settings: drawSettingsTab,
     media: drawMediaTab,
