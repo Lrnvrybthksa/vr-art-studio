@@ -93,6 +93,14 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 - **Challenges**: 3 colors or fewer, cover half of a huge wall, 3 different tools, finish within 5 minutes, spray can only. Each one earns a ★.
 - **Your art stays**: walls are saved on the device, and your own canvas is put aside and comes back when you leave the city.
 
+## v15 — Plan a real mural
+Open it from the **Learn** or **City** tab. Prices are starting guesses to replace with local ones.
+- **Budget**: wall size (or your canvas size), wall type, detail and your hourly rate → paint, primer, spray cans, ladder/scaffold/lift, hours, price and deposit.
+- **Timeline**: every step from pitch to last payment with dates, permit time and weather days.
+- **Pitch it**: five steps, and a one-minute practice with cards that use your own price and dates.
+- **Checklist**: permission, permit, contract, copyright, insurance, safety…
+- **Save proposal**: one page with your painting, the price and the dates, ready to print or send.
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 
@@ -111,6 +119,7 @@ Left-drag paint / sculpt / click menu · right-drag look · WASD move · Alt+cli
 | `js/panel.js` | the hand menu: drawing each tab and handling clicks |
 | `js/lessons.js` | Learn tab lessons |
 | `js/city.js` | the Paint the City mini-game: walls, challenges, the neighborhood |
+| `js/planner.js` | the real-mural planner: budget, timeline, pitch, checklist, proposal page |
 | `js/upload.js` | sending pictures to the graphics chip in small pieces |
 | `js/fastlight.js` | cheaper lighting for the worlds |
 | `js/worlds.js` | the worlds, lighting, and static mesh merging |

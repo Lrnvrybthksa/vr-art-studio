@@ -508,4 +508,16 @@ function drawCityTab() {
     18,
     '#a9a59c',
   );
+  button(
+    'city_plan',
+    24,
+    684,
+    976,
+    46,
+    '🧾 What would this mural cost in real life?',
+    () => openPlanner('budget', !!w),
+    {
+      font: 20,
+    },
+  );
 }

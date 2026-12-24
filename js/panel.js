@@ -1857,6 +1857,18 @@ function drawLearnTab() {
     },
     { font: 20 },
   );
+  button(
+    'ls_plan',
+    400,
+    690,
+    600,
+    44,
+    '🧾 Real murals: budget, timeline, pitch ›',
+    () => openPlanner(PLAN.view),
+    {
+      font: 20,
+    },
+  );
 }
 const TABS = [
   ['paint', 'Paint'],
@@ -1956,7 +1968,7 @@ function drawPanel(partly) {
       () => {
         S.tab = id;
       },
-      { active: S.tab === id, font: 14 },
+      { active: S.tab === id || (id === 'learn' && S.tab === 'plan'), font: 14 },
     );
   });
   pc.save();
@@ -1974,6 +1986,7 @@ function drawPanel(partly) {
     rooms: drawRoomsTab,
     city: drawCityTab,
     learn: drawLearnTab,
+    plan: drawPlanTab,
     settings: drawSettingsTab,
     media: drawMediaTab,
     fire: drawFireTab,
