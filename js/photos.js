@@ -37,7 +37,7 @@ function requestPhoto() {
   }
   fileInput.click();
 }
-async function addPhoto(blob, silent) {
+async function addPhoto(blob, silent, show = true) {
   try {
     const img = await loadPhotoBitmap(blob);
     const p = {
@@ -52,11 +52,12 @@ async function addPhoto(blob, silent) {
       await DB.putRef({ id: p.id, created: p.created, blob });
     } catch (e) {}
     updatePhotoCount();
-    selectPhoto(p.id);
+    if (show) selectPhoto(p.id);
     if (!silent) {
       toast("Photo loaded — it's on the reference board");
       SFX.save();
     }
+    return p;
   } catch (e) {
     toast('Could not read that image');
   }

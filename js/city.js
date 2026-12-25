@@ -6,7 +6,8 @@
 // wall becomes the live canvas; the other walls are plain pictures. Leaving the city brings your own canvas back.
 
 const CITY_MIN = 0.08; // part of the wall that has to be painted before you can finish it
-const paints = (p) => p.tools.filter((t) => t !== 'eraser' && t !== 'tape');
+const paints = (p) => p.tools.filter((t) => !['eraser', 'tape', 'stencil'].includes(t));
+// hood: which neighborhood (none = the first, 1 = the night district)
 // x, z: where the wall stands · ry: which way it faces · star(progress, covered part): challenge met?
 const WALLS = [
   {
@@ -77,8 +78,82 @@ const WALLS = [
     star: (p) => paints(p).every((t) => t === 'spray'),
     status: (p) => (paints(p).every((t) => t === 'spray') ? 'only spray so far' : 'another tool was used'),
   },
+  {
+    id: 'diner',
+    hood: 1,
+    name: 'Night Diner',
+    size: 'mural',
+    paper: 'black',
+    x: 0,
+    z: -9,
+    ry: 0,
+    col: '#ff4f9a',
+    task: 'Light up the dark: 4 colors or more',
+    star: (p) => p.colors.length >= 4,
+    status: (p) => `${p.colors.length} of 4 colors used`,
+  },
+  {
+    id: 'under',
+    hood: 1,
+    name: 'Underpass',
+    size: 'bigmural',
+    paper: 'concrete',
+    x: 10,
+    z: -2,
+    ry: -Math.PI / 2,
+    col: '#37c8ff',
+    task: 'Put down at least 3 stencils',
+    star: (p) => (p.uses.stencil || 0) >= 3,
+    status: (p) => `${p.uses.stencil || 0} of 3 stencils`,
+  },
+  {
+    id: 'records',
+    hood: 1,
+    name: 'Record Store',
+    size: 'mural',
+    paper: 'brick',
+    x: -10,
+    z: -2,
+    ry: Math.PI / 2,
+    col: '#ffc53d',
+    task: 'Paintball only',
+    star: (p) => paints(p).every((t) => t === 'paintball'),
+    status: (p) =>
+      paints(p).every((t) => t === 'paintball') ? 'only paintball so far' : 'another tool was used',
+  },
+  {
+    id: 'arcade',
+    hood: 1,
+    name: 'Arcade',
+    size: 'huge',
+    paper: 'black',
+    x: -6,
+    z: 9,
+    ry: Math.PI,
+    col: '#7dff8a',
+    task: 'Speed round: finish within 2 minutes',
+    star: (p) => p.time <= 120,
+    status: (p) => (p.time < 120 ? Math.ceil(120 - p.time) + ' seconds left' : 'time is up'),
+  },
+  {
+    id: 'cinema',
+    hood: 1,
+    name: 'Old Cinema',
+    size: 'huge',
+    paper: 'paper',
+    x: 6,
+    z: 9,
+    ry: Math.PI,
+    col: '#b98cff',
+    task: 'Use just one color',
+    star: (p) => p.colors.length <= 1,
+    status: (p) => `${p.colors.length} of 1 color used`,
+  },
 ];
+const HOODS = ['Paint the City', 'Night District'];
 const CITY = {
+  hood: 0, // the neighborhood you're in
+  moving: false,
   wall: null, // the wall that is the live canvas now
   next: null, // the wall being opened
   swap: null, // set just before createSurface() when that call opens a wall
@@ -96,11 +171,15 @@ const CITY = {
 };
 // done, star, and what you used so far (for the challenge)
 function wallProgress(w) {
-  const p = CITY.prog[w.id];
-  return p || (CITY.prog[w.id] = { done: false, star: false, colors: [], tools: [], time: 0 });
+  const p =
+    CITY.prog[w.id] || (CITY.prog[w.id] = { done: false, star: false, colors: [], tools: [], time: 0 });
+  p.uses = p.uses || {}; // how often each tool was used
+  return p;
 }
 const saveCity = () => store.set('city', CITY.prog);
-const cityDone = () => WALLS.filter((w) => wallProgress(w).done).length;
+const hoodWalls = (h = CITY.hood) => WALLS.filter((w) => (w.hood || 0) === h);
+const cityDone = (h) => hoodWalls(h).filter((w) => wallProgress(w).done).length;
+const nightOpen = () => cityDone(0) === hoodWalls(0).length;
 const wallHeight = (w) => SIZES[w.size].h / 2 + (SIZES[w.size].kind === 'mural' ? 0.02 : 0.6);
 // A spot seen from the wall: right = along the wall, out = away from it, toward you.
 const wallSpot = (w, right, out) => [
@@ -198,7 +277,7 @@ function placeWall() {
 }
 // The menu's Go button: puts you in front of the wall, looking at it.
 function visitWall(w) {
-  if (S.room !== 'city') return;
+  if (S.room !== 'city' || !hoodWalls().includes(w)) return;
   const sz = SIZES[w.size],
     far = Math.min(4.2, Math.max(1.7, sz.w * 0.38) * (renderer.xr.isPresenting ? 1 : 1.6)),
     [x, z] = wallSpot(w, 0, far);
@@ -215,13 +294,39 @@ function visitWall(w) {
   openWall(w);
 }
 
+// Walking over to the other neighborhood. Your own canvas comes along.
+async function goHood(h) {
+  if (h === CITY.hood || CITY.moving) return;
+  if (h && !nightOpen()) return toast('Finish all 5 walls here to open the Night District');
+  CITY.moving = true;
+  try {
+    await leaveCity();
+    if (CITY.wall || S.room !== 'city') return;
+    CITY.hood = h;
+    rig.position.set(0, 0, 0);
+    rig.rotation.set(0, 0, 0);
+    S.level = 0;
+    buildRoom('city');
+    warmRoom();
+    mrAfterRoom();
+    perfHold();
+    bringHere();
+    toast('Welcome to ' + (h ? 'the Night District' : 'the first neighborhood'));
+  } finally {
+    CITY.moving = false;
+    P.dirty = true;
+  }
+}
+
 // ================== playing ==================
 // Called when a stroke begins or a paintball lands.
 function cityMark(tool, color) {
   if (!CITY.wall) return;
   const p = wallProgress(CITY.wall);
   if (!p.tools.includes(tool)) p.tools.push(tool);
-  if (!['eraser', 'blend', 'tape', 'flame'].includes(tool) && !p.colors.includes(color)) p.colors.push(color);
+  p.uses[tool] = (p.uses[tool] || 0) + 1;
+  if (!['eraser', 'blend', 'tape', 'stencil', 'flame'].includes(tool) && !p.colors.includes(color))
+    p.colors.push(color);
   P.dirty = true;
 }
 // Which part of the wall is painted (0–1): compares it with its empty paper.
@@ -258,8 +363,10 @@ function finishWall() {
   }
   SFX.save();
   toast(
-    first && cityDone() === WALLS.length
-      ? '🎉 The whole neighborhood is painted!'
+    first && cityDone() === hoodWalls().length
+      ? CITY.hood
+        ? '🎉 The Night District is glowing: you painted the whole city!'
+        : '🎉 The whole neighborhood is painted! The Night District is open (City tab)'
       : star
         ? `★ ${w.name} finished, challenge done!`
         : `${w.name} finished! (${pct}% painted) No star yet: ${w.task.toLowerCase()}`,
@@ -285,7 +392,7 @@ function restartWall() {
   } finally {
     CITY.resetting = false;
   }
-  Object.assign(wallProgress(w), { colors: [], tools: [], time: 0 });
+  Object.assign(wallProgress(w), { colors: [], tools: [], time: 0, uses: {} });
   saveCity();
   placeWall();
   toast('A clean wall');
@@ -303,11 +410,11 @@ function cityTick(dt) {
       }
     }
   }
-  if (MR.pass || S.mode !== 'paint' || stroke.active || !AUTO.ready) return;
+  if (CITY.moving || MR.pass || S.mode !== 'paint' || stroke.active || !AUTO.ready) return;
   // walking up to a wall opens it
   camera.getWorldPosition(headPos);
   const near =
-    WALLS.find((w) => Math.hypot(headPos.x - w.x, headPos.z - w.z) < SIZES[w.size].w / 2 + 2.5) || null;
+    hoodWalls().find((w) => Math.hypot(headPos.x - w.x, headPos.z - w.z) < SIZES[w.size].w / 2 + 2.5) || null;
   if (near === CITY.near) return;
   CITY.near = near;
   if (near) openWall(near);
@@ -334,13 +441,23 @@ function loadWalls() {
   return CITY.loaded;
 }
 function buildCity() {
-  roomLights('#f3f1f2', '#8b8b8e', 1.4, '#ffe6c4', 1.7, [6, 12, 8]);
-  scene.fog = new THREE.Fog('#f6d9c0', 45, 150);
-  roomGroup.add(sky('#6fa6dc', '#f6d9c0', '#9a9086'));
+  const night = CITY.hood === 1,
+    walls = hoodWalls();
+  if (night) {
+    roomLights('#a9b4f0', '#30303f', 1.1, '#c3ccff', 0.8, [-6, 12, 8]);
+    scene.fog = new THREE.Fog('#2a2350', 40, 150);
+    roomGroup.add(sky('#080c26', '#3a2c66', '#14131f'));
+  } else {
+    roomLights('#f3f1f2', '#8b8b8e', 1.4, '#ffe6c4', 1.7, [6, 12, 8]);
+    scene.fog = new THREE.Fog('#f6d9c0', 45, 150);
+    roomGroup.add(sky('#6fa6dc', '#f6d9c0', '#9a9086'));
+  }
   floor(200, lam('#fff', { map: noiseTex('#8d9095', ['#6b6e73', '#aeb1b6'], 50) }));
   const gray = '#a4a8ae',
     glass = windowTex('#ffffff', '#ffe9b0', '#5d6b78', 0.35),
-    happy = ['#e9b872', '#8fc1d9', '#e39a86', '#a9cf9a', '#c9aee0'],
+    happy = night
+      ? ['#ff4f9a', '#37c8ff', '#ffc53d', '#7dff8a', '#b98cff']
+      : ['#e9b872', '#8fc1d9', '#e39a86', '#a9cf9a', '#c9aee0'],
     r = mulberry32(5),
     done = cityDone();
   // far blocks: they get their colors one group at a time
@@ -349,10 +466,10 @@ function buildCity() {
       d = 32 + r() * 12,
       h = 9 + r() * 16,
       w = 6 + r() * 4;
-    const col = i % WALLS.length < done ? happy[i % happy.length] : gray;
+    const col = i % walls.length < done ? happy[i % happy.length] : gray;
     box(w, h, w, lam(col, { map: glass }), Math.cos(a) * d, h / 2, Math.sin(a) * d, -a);
   }
-  WALLS.forEach((w, i) => {
+  walls.forEach((w, i) => {
     const sz = SIZES[w.size],
       lit = wallProgress(w).done,
       wide = sz.w + 4,
@@ -368,7 +485,12 @@ function buildCity() {
       const side = s * (wide / 2 - 0.5);
       put(side, 0.6, 0.8, 0.5, 0.8, lam(lit ? '#b5673f' : '#6f6d6a'), 0.25);
       const [x, z] = wallSpot(w, side, 0.6);
-      if (lit) {
+      if (lit && night) {
+        // a glowing street lamp and neon tubes up the building
+        put(side, 0.6, 0.1, 3.2, 0.1, lam('#2a2c36'), 1.6);
+        put(side, 0.6, 0.36, 0.36, 0.36, basic(w.col), 3.3);
+        put(s * (wide / 2 - 0.12), -0.33, 0.1, tall - 0.4, 0.1, basic(w.col), tall / 2);
+      } else if (lit) {
         tree(x, z, 0.9, ['#5fae57', '#e58fb0', '#f0b64a', '#74b86a', '#d98bd0'][i]);
         for (let k = 0; k < 4; k++)
           put(side - 0.3 + k * 0.2, 1.05, 0.12, 0.12, 0.12, lam(happy[(k + i) % 5]), 0.55);
@@ -389,7 +511,8 @@ function buildCity() {
 // What changes while you play (name signs, wall pictures, glowing edges) is added after the buildings are merged.
 function dressCity() {
   CITY.near = null;
-  for (const w of WALLS) {
+  CITY.meshes = {};
+  for (const w of hoodWalls()) {
     const sz = SIZES[w.size],
       p = wallProgress(w),
       g = new THREE.Group(),
@@ -451,9 +574,10 @@ function showWalls() {
 // ================== menu tab ==================
 function drawCityTab() {
   const here = S.room === 'city',
+    walls = hoodWalls(),
     stars = WALLS.filter((w) => wallProgress(w).star).length;
-  label('Paint the City', 24, 108, 30, '#ece9e2');
-  label(`${cityDone()} of ${WALLS.length} walls painted · ${stars} ★`, 1000, 108, 22, '#f2b544', 'right');
+  label(HOODS[CITY.hood], 24, 108, 30, '#ece9e2');
+  label(`${cityDone()} of ${walls.length} walls painted · ${stars} ★`, 1000, 108, 22, '#f2b544', 'right');
   if (!here) {
     wrap(
       'A gray little neighborhood is waiting for color. Walk up to a glowing wall and paint it. Finish a wall and the street around it comes alive; meet its challenge and you earn a star. Your walls are saved on this device, and your own canvas waits for you while you play.',
@@ -466,7 +590,7 @@ function drawCityTab() {
     button('city_go', 24, 280, 976, 76, '▶ Go to the city', () => gotoRoom('city'), { font: 26 });
     return;
   }
-  WALLS.forEach((w, i) => {
+  walls.forEach((w, i) => {
     const y = 130 + i * 78,
       p = wallProgress(w),
       on = CITY.wall === w;
@@ -512,12 +636,23 @@ function drawCityTab() {
     'city_plan',
     24,
     684,
-    976,
+    482,
     46,
-    '🧾 What would this mural cost in real life?',
+    '🧾 Cost of this mural in real life?',
     () => openPlanner('budget', !!w),
     {
-      font: 20,
+      font: 18,
     },
+  );
+  const locked = !CITY.hood && !nightOpen();
+  button(
+    'city_hood',
+    518,
+    684,
+    482,
+    46,
+    CITY.hood ? '☀ Back to the first neighborhood' : (locked ? '🔒' : '🌙') + ' Night District',
+    () => goHood(CITY.hood ? 0 : 1),
+    { font: 18, active: !CITY.hood && !locked },
   );
 }

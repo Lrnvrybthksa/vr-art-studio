@@ -7,6 +7,7 @@ const surf = {
   base: document.createElement('canvas'),
   w: 0.9,
   h: 0.6,
+  rev: 0, // goes up whenever the painting changes
   pxW: 1024,
   pxH: 683,
   ppm: 1000,
@@ -88,6 +89,7 @@ function uploadSurface() {
   }
   const d = surf.dr;
   if (d) {
+    surf.rev++;
     const x0 = clamp(Math.floor(d.x0), 0, W),
       y0 = clamp(Math.floor(d.y0), 0, H),
       w = clamp(Math.ceil(d.x1), 0, W) - x0,

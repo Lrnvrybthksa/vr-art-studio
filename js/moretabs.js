@@ -84,21 +84,26 @@ function drawLayersTab() {
     sub: 'reveal the edges',
     sound: 'none',
   });
-  STENCILS.forEach(([k, n], i) =>
+  STENCILS.forEach(([k, n, wall], i) => {
+    const locked = stencilLocked(wall);
     button(
       'stk_' + k,
-      24 + i * 164,
+      24 + i * 89,
       330,
-      158,
+      84,
       44,
-      n,
+      locked ? '🔒' : n,
       () => {
+        if (locked)
+          return toast(
+            `Paint the ${WALLS.find((w) => w.id === wall).name} in the City to unlock this stencil`,
+          );
         S.stencil.kind = k;
         setBrush('stencil');
       },
-      { active: S.stencil.kind === k, font: 18 },
-    ),
-  );
+      { active: S.stencil.kind === k, font: 14 },
+    );
+  });
   slider(
     'stsz',
     250,

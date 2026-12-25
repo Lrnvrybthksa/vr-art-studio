@@ -109,7 +109,14 @@ const STENCILS = [
   ['bolt', '⚡ Bolt'],
   ['arrow', '➜ Arrow'],
   ['flower', '✿ Flower'],
+  // earned in the night district of Paint the City (city.js)
+  ['moon', 'Moon', 'diner'],
+  ['drop', 'Drop', 'under'],
+  ['crown', 'Crown', 'records'],
+  ['leaf', 'Leaf', 'arcade'],
+  ['skyline', 'Skyline', 'cinema'],
 ];
+const stencilLocked = (wall) => !!wall && !wallProgress(WALLS.find((w) => w.id === wall)).done;
 function stencilPath(kind) {
   const p = new Path2D();
   switch (kind) {
@@ -158,6 +165,54 @@ function stencilPath(kind) {
       }
       p.moveTo(0.35, 0);
       p.arc(0, 0, 0.35, 0, TAU);
+      break;
+    case 'moon':
+      p.arc(0, 0, 1, 0.9, TAU - 0.9);
+      p.quadraticCurveTo(-0.5, 0, Math.cos(0.9), Math.sin(0.9));
+      p.closePath();
+      break;
+    case 'drop':
+      p.moveTo(0, -1);
+      p.bezierCurveTo(0.25, -0.45, 0.68, -0.05, 0.68, 0.35);
+      p.arc(0, 0.32, 0.68, 0, Math.PI);
+      p.bezierCurveTo(-0.68, -0.05, -0.25, -0.45, 0, -1);
+      p.closePath();
+      break;
+    case 'leaf':
+      p.moveTo(-0.9, 0.9);
+      p.bezierCurveTo(-1.1, -0.5, 0.1, -1, 0.95, -0.95);
+      p.bezierCurveTo(1, -0.1, 0.5, 1.1, -0.9, 0.9);
+      p.closePath();
+      break;
+    case 'crown':
+      p.moveTo(-1, -0.5);
+      p.lineTo(-0.5, 0.05);
+      p.lineTo(0, -0.8);
+      p.lineTo(0.5, 0.05);
+      p.lineTo(1, -0.5);
+      p.lineTo(0.8, 0.7);
+      p.lineTo(-0.8, 0.7);
+      p.closePath();
+      break;
+    case 'skyline':
+      p.moveTo(-1, 0.8);
+      p.lineTo(-1, 0);
+      p.lineTo(-0.65, 0);
+      p.lineTo(-0.65, -0.5);
+      p.lineTo(-0.3, -0.5);
+      p.lineTo(-0.3, 0.15);
+      p.lineTo(-0.1, 0.15);
+      p.lineTo(-0.1, -0.75);
+      p.lineTo(0.05, -1);
+      p.lineTo(0.2, -0.75);
+      p.lineTo(0.2, -0.1);
+      p.lineTo(0.45, -0.1);
+      p.lineTo(0.45, -0.6);
+      p.lineTo(0.75, -0.6);
+      p.lineTo(0.75, 0.2);
+      p.lineTo(1, 0.2);
+      p.lineTo(1, 0.8);
+      p.closePath();
       break;
   }
   return p;

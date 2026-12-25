@@ -101,6 +101,13 @@ Open it from the **Learn** or **City** tab. Prices are starting guesses to repla
 - **Checklist**: permission, permit, contract, copyright, insurance, safety…
 - **Save proposal**: one page with your painting, the price and the dates, ready to print or send.
 
+## v16 — From painting to real wall
+- **Mockup** (planner): load a photo of a real wall, drag four corners onto it, and your painting appears at the right angle with the wall's own light and shadow. It also goes into the proposal.
+- **Paints** (planner): finds the main colors in your painting and how much of each to buy, with a printable list.
+- **Grid** (planner): your painting in numbered squares to copy onto the wall by hand; tap a square to see it big.
+- **Night District**: paint all 5 city walls to open a second neighborhood with 5 new walls, new challenges and 5 stencils to unlock.
+- **Backup** (Save & Share): all your art in one file. Loading it only adds; it never replaces what you have.
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 
@@ -120,6 +127,9 @@ Open it from the **Learn** or **City** tab. Prices are starting guesses to repla
 | `js/lessons.js` | Learn tab lessons |
 | `js/city.js` | the Paint the City mini-game: walls, challenges, the neighborhood |
 | `js/planner.js` | the real-mural planner: budget, timeline, pitch, checklist, proposal page |
+| `js/mockup.js` | your painting on a photo of a real wall |
+| `js/transfer.js` | paint shopping list and wall grid |
+| `js/backup.js` | saving and loading everything as one file |
 | `js/upload.js` | sending pictures to the graphics chip in small pieces |
 | `js/fastlight.js` | cheaper lighting for the worlds |
 | `js/worlds.js` | the worlds, lighting, and static mesh merging |

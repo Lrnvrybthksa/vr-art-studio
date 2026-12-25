@@ -133,6 +133,7 @@ async function loadLibrary() {
     }
   } catch (e) {}
   updatePhotoCount();
+  showNote();
   loadMedia();
   P.dirty = true;
   if (S.room === 'gallery') refreshGallery();

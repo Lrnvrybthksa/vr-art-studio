@@ -16,6 +16,7 @@ const PLAN_PAINT = { brush: ['Brush', 0], both: ['Both', 0.5], spray: ['Spray', 
 const PLAN_PRICES = {
   primer: 35, // per gallon
   paint: 60, // per gallon
+  quart: 20, // the same paint in a small can
   clear: 60, // per gallon
   can: 9, // per spray can
   canCovers: 15, // square feet per can, with overlaps and layers
@@ -41,6 +42,8 @@ const PLAN = Object.assign(
     startIn: 1, // weeks from now
     name: '',
     checks: {},
+    list: null, // the colors found in your painting (transfer.js)
+    useList: false, // use them in the budget
   },
   store.get('plan', {}),
 );
@@ -64,11 +67,18 @@ function planBudget(p = PLAN) {
     cover = PLAN_WALLS[p.wall][1],
     D = PLAN_DETAIL[p.detail],
     cansPart = PLAN_PAINT[p.paint][1],
+    list = p.useList && p.list?.colors.length ? paintAmounts(p, p.list) : null,
     spare = 1.1; // 10% more than the math says, for spills and touch-ups
   const primer = Math.ceil((area / cover) * spare),
     clear = Math.ceil((area / cover) * spare),
-    paint = cansPart < 1 ? Math.ceil(((area * 2 * (1 - cansPart)) / cover) * spare * 4) / 4 : 0, // 2 coats, in quarts
-    cans = Math.ceil(((area * cansPart) / M.canCovers) * spare);
+    // 2 coats, in quarts — or what the shopping list says
+    paint = list
+      ? list.paint
+      : cansPart < 1
+        ? Math.ceil(((area * 2 * (1 - cansPart)) / cover) * spare * 4) / 4
+        : 0,
+    cans = list ? list.cans : Math.ceil(((area * cansPart) / M.canCovers) * spare),
+    colorCost = list ? list.cost : paint * M.paint + cans * M.can;
   // big walls go faster per square foot, small ones slower
   const speed = D.speed * clamp(Math.pow(area / 100, 0.2), 0.8, 1.8),
     prepH = 3 + area / 80,
@@ -90,7 +100,7 @@ function planBudget(p = PLAN) {
     accessCost = days * M.scaffoldDay;
   }
   const tools = 60 + area * 0.15,
-    supplies = primer * M.primer + paint * M.paint + clear * M.clear + cans * M.can + tools,
+    supplies = primer * M.primer + clear * M.clear + colorCost + tools,
     design = D.design * p.rate,
     labor = (prepH + paintH + clearH) * p.rate,
     before = design + labor + supplies + accessCost + p.extras,
@@ -256,10 +266,11 @@ function drawProposal() {
   x.fillRect(0, 0, W, 16);
   text(PLAN.name || 'Mural proposal', 80, 120, 58, '#22252b', 700, 'left', 1080);
   text('For: ______________________        By: ______________________', 80, 180, 26, '#555a63');
-  const s = Math.min(1080 / surf.disp.width, 560 / surf.disp.height),
-    pw = surf.disp.width * s,
-    ph = surf.disp.height * s;
-  x.drawImage(surf.disp, (W - pw) / 2, 220 + (560 - ph) / 2, pw, ph);
+  const pic = (MOCK.use && mockupPicture(1400)) || surf.disp,
+    s = Math.min(1080 / pic.width, 560 / pic.height),
+    pw = pic.width * s,
+    ph = pic.height * s;
+  x.drawImage(pic, (W - pw) / 2, 220 + (560 - ph) / 2, pw, ph);
   text(
     `Wall: ${planLen(PLAN.w)} wide × ${planLen(PLAN.h)} high (${planArea(b.area)})`,
     W / 2,
@@ -327,9 +338,8 @@ async function saveProposal() {
   const blob = await canvasBlob(drawProposal(), 'image/png');
   if (!blob) return toast('Could not make the page');
   downloadBlob(blob, 'mural-proposal-' + Date.now() + '.png');
-  const shape = surf.w / surf.h / (PLAN.w / PLAN.h);
   toast(
-    shape > 1.15 || shape < 0.87
+    shapeDiffers()
       ? 'Saved to your downloads. Your painting has a different shape than this wall'
       : 'Proposal saved to your downloads',
   );
@@ -343,19 +353,23 @@ function openPlanner(view, fromCanvas) {
 }
 const canvasInFeet = () => ({ w: clamp(surf.w / FT, 3, 100), h: clamp(surf.h / FT, 2, 60) });
 function drawPlanTab() {
-  [
-    ['budget', '💵 Budget'],
-    ['time', '📅 Timeline'],
-    ['pitch', '🗣 Pitch it'],
-    ['check', '✅ Checklist'],
-  ].forEach(([k, n], i) =>
-    button('pv_' + k, 24 + i * 196, 72, 188, 46, n, () => openPlanner(k), {
+  const views = {
+    budget: ['Budget', drawPlanBudget],
+    time: ['Timeline', drawPlanTime],
+    pitch: ['Pitch it', drawPlanPitch],
+    check: ['Checklist', drawPlanChecks],
+    mock: ['Mockup', drawPlanMock],
+    paints: ['Paints', drawPlanPaints],
+    grid: ['Grid', drawPlanGrid],
+  };
+  Object.entries(views).forEach(([k, [n]], i) =>
+    button('pv_' + k, 24 + i * 118, 72, 112, 46, n, () => openPlanner(k), {
       active: PLAN.view === k,
-      font: 20,
+      font: 18,
     }),
   );
-  button('p_save', 808, 72, 192, 46, 'Save proposal', saveProposal, { font: 19, sound: 'none' });
-  ({ budget: drawPlanBudget, time: drawPlanTime, pitch: drawPlanPitch, check: drawPlanChecks })[PLAN.view]();
+  button('p_save', 850, 72, 150, 46, 'Proposal ⤓', saveProposal, { font: 18, sound: 'none' });
+  (views[PLAN.view] || views.budget)[1]();
 }
 function drawPlanBudget() {
   const b = planBudget(),

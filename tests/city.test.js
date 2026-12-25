@@ -180,3 +180,45 @@ test('finishing walls: needs paint, brings color, and gives a star only for the 
   });
   for (const k in r) assert.ok(r[k], k + ' ' + JSON.stringify(r));
 });
+
+test('the Night District opens after the first five walls and unlocks stencils', async (t) => {
+  const { page } = await openApp(t);
+  await page.evaluate(helpers);
+  const r = await page.evaluate(async () => {
+    tourEnd();
+    const out = {};
+    setBrush('round');
+    setColor('#2040d0');
+    S.sizeM = 0.1;
+    dab(0.5, 0.5, 20);
+    gotoRoom('city');
+    await wait(200);
+    await goHood(1);
+    out.locked = CITY.hood === 0;
+    for (const w of hoodWalls(0)) wallProgress(w).done = true;
+    await visit('shop');
+    await goHood(1);
+    out.opened = CITY.hood === 1 && !CITY.wall && S.room === 'city';
+    out.ownCanvas = S.canvasKey === 'medium' && blue(surf.ctx, 0.5, 0.53);
+    out.newWalls = Object.keys(CITY.meshes).join() === 'diner,under,records,arcade,cinema';
+    visitWall(wallById('shop')); // a wall of the other neighborhood
+    out.otherHood = !CITY.next;
+    await visit('cinema');
+    out.stencilLocked = stencilLocked('cinema');
+    brush('spray', '#d02020', 0.4);
+    for (let y = 0; y < 5; y++) dab(0.1 + y * 0.2, 0.3, 80);
+    finishWall();
+    out.finished = wallProgress(CITY.wall).star && cityDone() === 1 && !stencilLocked('cinema');
+    // stencils count for the Underpass, but not as a color or a painting tool
+    const p = wallProgress(CITY.wall);
+    setBrush('stencil');
+    dab(0.5, 0.5, 1);
+    dab(0.6, 0.5, 1);
+    out.stencils = p.uses.stencil === 2 && p.colors.length === 1 && paints(p).join() === 'spray';
+    for (const [k] of STENCILS) if (!(stencilPath(k) instanceof Path2D)) out.shapes = false;
+    await goHood(0);
+    out.back = CITY.hood === 0 && !CITY.wall && !!CITY.meshes.shop;
+    return out;
+  });
+  for (const k in r) assert.ok(r[k], k + ' ' + JSON.stringify(r));
+});

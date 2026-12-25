@@ -1061,6 +1061,7 @@ function drawSaveTab() {
     15,
     '#a9a59c',
   );
+  drawBackupRow();
 }
 function drawRoomsTab() {
   ROOMS.forEach(([k, n, d], i) =>
