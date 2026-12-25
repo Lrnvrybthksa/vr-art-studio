@@ -108,6 +108,10 @@ Open it from the **Learn** or **City** tab. Prices are starting guesses to repla
 - **Night District**: paint all 5 city walls to open a second neighborhood with 5 new walls, new challenges and 5 stencils to unlock.
 - **Backup** (Save & Share): all your art in one file. Loading it only adds; it never replaces what you have.
 
+## v17 — Smoother murals
+- **Blend and smudge** pick up only the paint under the brush instead of duplicating the whole mural for every dab.
+- **Starting a stroke** copies only the parts you painted on since the last one for Undo, so there is no hitch on big walls.
+
 ## Code layout
 `index.html` loads three.js, then runs the files in `js/` in this order. They share one global scope, so a function in one file can call a function or use a variable from another.
 

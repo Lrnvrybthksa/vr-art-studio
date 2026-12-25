@@ -230,3 +230,152 @@ test('a mural picked in the menu is prepared bit by bit and comes out the same',
   });
   assert.ok(r.oldStays && r.done === 1 && r.frames > 2 && r.same && r.cancelled, JSON.stringify(r));
 });
+
+test('undo keeps an exact copy with every tool, although only painted parts are copied', async (t) => {
+  const page = await start(t);
+  const r = await page.evaluate(async () => {
+    const bad = [],
+      pixels = (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data,
+      same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    let copied = 0;
+    S.canvasKey = 'large';
+    createSurface();
+    uploadSurface();
+    const check = (name) => {
+      snapshot();
+      if (!same(pixels(surf.pre), pixels(surf.canvas))) bad.push(name);
+    };
+    check('empty');
+    S.color = '#d02020';
+    const line = (y) => {
+      for (let i = 0; i < 25; i++)
+        paintAt({ u: 0.15 + i * 0.028, v: y + i * 0.01, pressure: 1, angle: 0.3 }, 1 / 60);
+      endStroke();
+      uploadSurface();
+    };
+    const tools = [
+      ...BRUSHES.map((b) => b[0]),
+      'finger',
+      'stump',
+      'chamois',
+      'kneaded',
+      'powder',
+      'gas',
+      'ember',
+    ];
+    for (const b of tools.filter((k) => k !== 'paintball' && k !== 'flame')) {
+      S.brush = b;
+      S.sizeM = b === 'ink' || b === 'pencil' ? 0.01 : 0.12;
+      line(0.3);
+      check(b);
+    }
+    S.brush = 'round';
+    S.psym = 'xy';
+    line(0.1);
+    check('mirror');
+    S.psym = '';
+    // paintballs, also while their paint is running down
+    splat(0.5, 0.7, '#20a040', new THREE.Vector3(0, -2, -20));
+    check('paintball');
+    for (let i = 0; i < 30; i++) pbTick(1 / 30);
+    check('drips');
+    // undo and redo, another layer, tape, clearing
+    line(0.5);
+    const before = pixels(surf.canvas);
+    line(0.2);
+    undo();
+    if (!same(pixels(surf.canvas), before)) bad.push('undo is not exact');
+    check('undo');
+    surf.layers.push(makeLayer());
+    const layer = (i) => {
+      surf.active = i;
+      surf.canvas = surf.layers[i].canvas;
+      surf.ctx = surf.layers[i].ctx;
+    };
+    layer(1);
+    check('other layer');
+    line(0.4);
+    check('painted other layer');
+    layer(0);
+    check('back');
+    S.brush = 'tape';
+    line(0.3);
+    S.brush = 'round';
+    line(0.35);
+    check('tape');
+    peelMask();
+    uploadSurface();
+    check('peeled');
+    clearSurface();
+    check('cleared');
+    // and the point of it: a small dab copies a small part
+    uploadSurface();
+    snapshot();
+    S.sizeM = 0.02;
+    dab(0.5, 0.5, 3);
+    uploadSurface();
+    const real = surf.prectx.drawImage;
+    surf.prectx.drawImage = function (...a) {
+      copied += a.length > 5 ? a[3] * a[4] : 1e9;
+      return real.apply(this, a);
+    };
+    snapshot();
+    delete surf.prectx.drawImage;
+    return { bad, part: copied / (surf.pxW * surf.pxH) };
+  });
+  assert.deepEqual(r.bad, []);
+  assert.ok(r.part > 0 && r.part < 0.25, 'copied ' + r.part);
+});
+
+test('blending gives the same picture as drawing the canvas onto itself', async (t) => {
+  const page = await start(t);
+  const diff = await page.evaluate(() => {
+    const quick = smudge,
+      slow = (x, y, r, a) => {
+        if (!stroke.has) return;
+        const c = surf.ctx,
+          R2 = Math.max(1, Math.round(r));
+        c.save();
+        c.beginPath();
+        c.arc(x, y, r, 0, TAU);
+        c.clip();
+        c.globalAlpha = a;
+        const n = 2 * R2;
+        c.drawImage(
+          surf.canvas,
+          Math.round(stroke.px) - R2,
+          Math.round(stroke.py) - R2,
+          n,
+          n,
+          Math.round(x) - R2,
+          Math.round(y) - R2,
+          n,
+          n,
+        );
+        c.restore();
+      };
+    const run = (f) => {
+      smudge = f;
+      S.canvasKey = 'medium';
+      createSurface();
+      surf.ctx.fillStyle = '#d02020';
+      surf.ctx.fillRect(0, 0, surf.pxW / 2, surf.pxH);
+      surf.ctx.fillStyle = '#2040d0';
+      surf.ctx.fillRect(surf.pxW / 2, 0, surf.pxW / 2, surf.pxH);
+      S.brush = 'blend';
+      S.sizeM = 0.15;
+      // across the middle and over the edge of the canvas
+      for (let i = 0; i < 40; i++)
+        paintAt({ u: 0.3 + i * 0.018, v: 0.5 + i * 0.012, pressure: 1, angle: 0 }, 1 / 60);
+      endStroke();
+      return surf.ctx.getImageData(0, 0, surf.pxW, surf.pxH).data;
+    };
+    const a = run(slow),
+      b = run(quick);
+    let max = 0;
+    for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i] - b[i]));
+    smudge = quick;
+    return max;
+  });
+  assert.equal(diff, 0);
+});

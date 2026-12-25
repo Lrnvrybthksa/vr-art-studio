@@ -19,7 +19,9 @@ const surf = {
   pattern: null,
   undoBytes: 0,
   pend: null,
-  pre: null,
+  pre: null, // the active layer as it was at the last snapshot()
+  preL: null, // which layer that is
+  preOld: null, // one flag per tile: 1 = this part of `pre` is out of date
   mipStale: false,
   mipT: 0,
   strip: null, // next row to send while a big canvas is on its way to the graphics chip
@@ -56,9 +58,22 @@ function dirtyRect(x0, y0, x1, y1) {
   d.x1 = Math.max(d.x1, x1);
   d.y1 = Math.max(d.y1, y1);
   growPend(x0, y0, x1, y1);
+  markTiles(x0, y0, x1, y1);
   autosaveDirty = true;
   const AL = surf.layers[surf.active];
   if (AL) AL.changed = true;
+}
+// Remembers which tiles were painted on, so snapshot() only has to copy those.
+const TILE = 256;
+const tileCols = () => Math.ceil(surf.pxW / TILE);
+function markTiles(x0, y0, x1, y1) {
+  if (!surf.preOld) return;
+  const cols = tileCols(),
+    rows = Math.ceil(surf.pxH / TILE),
+    c1 = Math.min(cols - 1, Math.floor(x1 / TILE)),
+    r1 = Math.min(rows - 1, Math.floor(y1 / TILE));
+  for (let r = Math.max(0, Math.floor(y0 / TILE)); r <= r1; r++)
+    for (let c = Math.max(0, Math.floor(x0 / TILE)); c <= c1; c++) surf.preOld[r * cols + c] = 1;
 }
 function markDirty(x, y, r) {
   dirtyRect(x - r, y - r, x + r, y + r);
@@ -83,6 +98,7 @@ function uploadSurface() {
     big = W * H > BIG_CANVAS;
   if (surf.full) {
     growPend(0, 0, W, H);
+    surf.preL = null;
     autosaveDirty = true;
     for (const L of surf.layers) L.changed = true;
     surf.dr = { x0: 0, y0: 0, x1: W, y1: H };
@@ -446,6 +462,7 @@ function createSurface(paper) {
   surfMesh.geometry.dispose();
   surfMesh.geometry = new THREE.PlaneGeometry(sz.w, sz.h);
   surf.strip = null;
+  surf.preL = null;
   dropPreview();
   S.currentId = null;
   S.level = 0;
@@ -463,6 +480,7 @@ function resetHistory(from = surf.disp) {
 }
 function applyProtect() {
   if (!surf.protect) return;
+  surf.preL = null; // this draws on the whole layer
   surf.ctx.globalCompositeOperation = 'source-over';
   surf.ctx.globalAlpha = 1;
   surf.ctx.drawImage(surf.protect, 0, 0);
@@ -470,6 +488,7 @@ function applyProtect() {
 // Undo stores only the part of a layer that each edit changed, so even big murals get dozens of steps.
 // snapshot() copies the active layer into one reusable canvas (surf.pre) and opens a pending step; drawing grows its
 // rectangle (growPend); the next snapshot() or undo() crops just that rectangle out of surf.pre.
+// surf.pre is kept between strokes: only the tiles painted on since the last time are copied again.
 const UNDO_BUDGET = 160e6,
   UNDO_MAX = 100,
   UNDO_RAW = 4;
@@ -523,6 +542,9 @@ function undoUnpack(e) {
   return e.dec;
 }
 const fireBytes = (f) => (f ? f.fuel.byteLength + f.type.byteLength + f.state.byteLength : 0);
+// Browsers put drawing off until the result is needed. While a copy out of a big canvas is still waiting, painting on
+// that canvas makes the browser duplicate all of it. Reading one pixel makes the copy happen now.
+const settle = (ctx) => ctx.getImageData(0, 0, 1, 1);
 function snapshot() {
   applyProtect();
   commitUndo();
@@ -530,12 +552,31 @@ function snapshot() {
     H = surf.pxH;
   if (!surf.pre || surf.pre.width !== W || surf.pre.height !== H) {
     surf.pre = mkCanvas(W, H);
-    surf.prectx = surf.pre.getContext('2d');
+    surf.prectx = surf.pre.getContext('2d', { willReadFrequently: true });
+    surf.preOld = new Uint8Array(tileCols() * Math.ceil(H / TILE));
+    surf.preL = null;
   }
   surf.prectx.globalCompositeOperation = 'source-over';
   surf.prectx.globalAlpha = 1;
-  surf.prectx.clearRect(0, 0, W, H);
-  surf.prectx.drawImage(surf.canvas, 0, 0);
+  const L = surf.layers[surf.active];
+  if (surf.full || surf.preL !== L) {
+    surf.prectx.clearRect(0, 0, W, H);
+    surf.prectx.drawImage(surf.canvas, 0, 0);
+  } else {
+    const cols = tileCols();
+    surf.preOld.forEach((old, i) => {
+      if (!old) return;
+      const x = (i % cols) * TILE,
+        y = Math.floor(i / cols) * TILE,
+        w = Math.min(TILE, W - x),
+        h = Math.min(TILE, H - y);
+      surf.prectx.clearRect(x, y, w, h);
+      surf.prectx.drawImage(surf.canvas, x, y, w, h, x, y, w, h);
+    });
+  }
+  settle(surf.prectx);
+  surf.preL = L;
+  surf.preOld.fill(0);
   surf.pend = { L: surf.active, sb: null, fire: fireSnap() };
   surf.redo.length = 0;
   surf.protect = makeProtect();
@@ -554,7 +595,9 @@ function commitUndo() {
     h = clamp(Math.ceil(b.y1), 0, H) - y;
   if (w <= 0 || h <= 0) return;
   const c = mkCanvas(w, h);
-  c.getContext('2d').drawImage(surf.pre, x, y, w, h, 0, 0, w, h);
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(surf.pre, x, y, w, h, 0, 0, w, h);
+  settle(cx);
   const e = { L: p.L, x, y, w, h, c, fire: p.fire, bytes: w * h * 4 + fireBytes(p.fire) };
   surf.undo.push(e);
   surf.undoBytes += e.bytes;
@@ -772,6 +815,10 @@ const SPACING = {
   ember: 0.15,
 };
 const sprayLike = (b) => b === 'spray' || b === 'powder' || b === 'gas';
+// The paint under the brush is picked up into a small canvas first. Drawing the big canvas onto itself would make the
+// browser duplicate all of it for every dab.
+const smudgeC = mkCanvas(1, 1),
+  smudgeX = smudgeC.getContext('2d', { willReadFrequently: true });
 function smudge(x, y, r, a) {
   if (!stroke.has) return;
   const c = surf.ctx;
@@ -785,7 +832,10 @@ function smudge(x, y, r, a) {
     sy = Math.round(stroke.py) - R2,
     dx = Math.round(x) - R2,
     dy = Math.round(y) - R2;
-  c.drawImage(surf.canvas, sx, sy, 2 * R2, 2 * R2, dx, dy, 2 * R2, 2 * R2);
+  if (smudgeC.width < 2 * R2) smudgeC.width = smudgeC.height = 2 * R2;
+  smudgeX.clearRect(0, 0, 2 * R2, 2 * R2);
+  smudgeX.drawImage(surf.canvas, sx, sy, 2 * R2, 2 * R2, 0, 0, 2 * R2, 2 * R2);
+  c.drawImage(smudgeC, 0, 0, 2 * R2, 2 * R2, dx, dy, 2 * R2, 2 * R2);
   c.restore();
 }
 function stamp(x, y, pr, ang) {
@@ -877,11 +927,6 @@ function stamp(x, y, pr, ang) {
     }
     case 'blend':
       if (stroke.has) {
-        c.save();
-        c.beginPath();
-        c.arc(x, y, r, 0, TAU);
-        c.clip();
-        c.restore();
         smudge(x, y, r, 0.5 * S.flow + 0.2);
       }
       break;
