@@ -251,13 +251,17 @@ test('undo keeps an exact copy with every tool, although only painted parts are 
         max = 0,
         first = null;
       for (let i = 0; i < a.length; i++) {
-        if (a[i] === b[i]) continue;
+        // The browser stores see-through colors multiplied by their alpha. Reading them divides again, and an exact
+        // half (like 207.5) can round either way. So compare what is stored: that has to be exactly equal.
+        const al = i | 3,
+          stored = (d) => (i === al ? d[i] : Math.round((d[i] * d[al]) / 255));
+        if (a[al] === b[al] && stored(a) === stored(b)) continue;
         n++;
         max = Math.max(max, Math.abs(a[i] - b[i]));
         const p = i >> 2;
         first ||= `${p % surf.pxW},${Math.floor(p / surf.pxW)} copy ${a.slice(p * 4, p * 4 + 4)} layer ${b.slice(p * 4, p * 4 + 4)}`;
       }
-      bad.push(`${name}: ${n} values, up to ${max}, first at ${first}`);
+      if (n) bad.push(`${name}: ${n} values, up to ${max}, first at ${first}`);
     };
     check('empty');
     S.color = '#d02020';
