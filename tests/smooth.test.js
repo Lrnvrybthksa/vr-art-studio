@@ -243,7 +243,21 @@ test('undo keeps an exact copy with every tool, although only painted parts are 
     uploadSurface();
     const check = (name) => {
       snapshot();
-      if (!same(pixels(surf.pre), pixels(surf.canvas))) bad.push(name);
+      const a = pixels(surf.pre),
+        b = pixels(surf.canvas);
+      if (same(a, b)) return;
+      // say how much differs, and where
+      let n = 0,
+        max = 0,
+        first = null;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] === b[i]) continue;
+        n++;
+        max = Math.max(max, Math.abs(a[i] - b[i]));
+        const p = i >> 2;
+        first ||= `${p % surf.pxW},${Math.floor(p / surf.pxW)} copy ${a.slice(p * 4, p * 4 + 4)} layer ${b.slice(p * 4, p * 4 + 4)}`;
+      }
+      bad.push(`${name}: ${n} values, up to ${max}, first at ${first}`);
     };
     check('empty');
     S.color = '#d02020';
